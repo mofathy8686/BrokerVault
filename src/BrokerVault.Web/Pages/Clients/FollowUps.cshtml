@@ -1,0 +1,30 @@
+@page "/Clients/FollowUps"
+@model BrokerVault.Web.Pages.Clients.FollowUpsModel
+@{
+    ViewData["Title"] = "المتابعات والتذكيرات";
+}
+
+<div class="mb-6">
+    <h1 class="text-2xl font-bold text-slate-900">المتابعات والتذكيرات</h1>
+    <p class="mt-1 text-sm text-slate-600">تعمل التذكيرات اليومية بتوقيت القاهرة لطلبات العملاء المستحقة فقط.</p>
+</div>
+
+<div class="rounded-2xl border border-slate-200 bg-white p-5">
+    <div class="divide-y divide-slate-100">
+        @foreach (var fu in Model.FollowUps)
+        {
+            <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div>
+                    <p class="text-sm font-semibold text-slate-900">@(fu.Notes ?? "متابعة عميل")</p>
+                    <p class="font-mono text-xs text-slate-500">الموعد: @fu.DueAt.ToString("yyyy-MM-dd HH:mm") · الحالة: @fu.Status</p>
+                </div>
+                @if (fu.Status == FollowUpStatus.Pending)
+                {
+                    <form method="post" asp-page-handler="Complete" asp-route-followUpId="@fu.Id">
+                        <button type="submit" class="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white">إتمام المتابعة</button>
+                    </form>
+                }
+            </div>
+        }
+    </div>
+</div>

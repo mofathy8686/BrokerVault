@@ -1,0 +1,45 @@
+@page "/Clients"
+@model BrokerVault.Web.Pages.Clients.IndexModel
+@{
+    ViewData["Title"] = "العملاء";
+}
+
+<div class="mb-6">
+    <h1 class="text-2xl font-bold text-slate-900">العملاء</h1>
+    <p class="mt-1 text-sm text-slate-600">سجل العملاء المشترين والمستثمرين الخاص بك.</p>
+</div>
+
+<div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+    <form method="post" class="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+        <h2 class="text-base font-bold text-slate-900">إضافة عميل</h2>
+        <div>
+            <label asp-for="FullName" class="mb-1 block text-xs font-medium text-slate-700">اسم العميل</label>
+            <input asp-for="FullName" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+            <label asp-for="Phone" class="mb-1 block text-xs font-medium text-slate-700">رقم الهاتف</label>
+            <input asp-for="Phone" dir="ltr" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-left font-mono text-sm" />
+        </div>
+        <div>
+            <label asp-for="Notes" class="mb-1 block text-xs font-medium text-slate-700">ملاحظات</label>
+            <textarea asp-for="Notes" rows="2" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"></textarea>
+        </div>
+        <button type="submit" class="w-full rounded-xl bg-slate-900 py-2.5 text-sm font-semibold text-white">حفظ العميل</button>
+    </form>
+
+    <div class="rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-2">
+        <h2 class="mb-4 text-base font-bold text-slate-900">قائمة العملاء</h2>
+        <div class="divide-y divide-slate-100">
+            @foreach (var c in Model.Clients)
+            {
+                <div class="flex items-center justify-between py-3">
+                    <div>
+                        <p class="text-sm font-semibold text-slate-900">@c.FullName</p>
+                        <p class="text-xs text-slate-500">@c.Notes</p>
+                    </div>
+                    <span dir="ltr" class="font-mono text-xs text-slate-700">@c.PhoneNormalized</span>
+                </div>
+            }
+        </div>
+    </div>
+</div>

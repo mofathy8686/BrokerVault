@@ -1,0 +1,48 @@
+@page "/Properties"
+@model BrokerVault.Web.Pages.Properties.IndexModel
+@{
+    ViewData["Title"] = "عقاراتي";
+}
+
+<div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">عقاراتي</h1>
+        <p class="mt-1 text-sm text-slate-600">ابحث وفلتر عقاراتك الخاصة دون مغادرة الصفحة.</p>
+    </div>
+    <a asp-page="/Properties/Create" class="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">
+        + إضافة عقار
+    </a>
+</div>
+
+<form hx-get="/Properties?handler=List"
+      hx-target="#property-list-container"
+      hx-trigger="input changed delay:300ms from:input, change from:select"
+      class="mb-6 grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-6">
+    <input type="text" name="Search" value="@Model.Search" placeholder="بحث بالعنوان أو المالك..."
+           class="rounded-xl border border-slate-300 px-3 py-2 text-sm lg:col-span-2" />
+    <input type="text" name="Area" value="@Model.Area" placeholder="المنطقة / الحي"
+           class="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+    <select name="Type" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        <option value="">كل الأنواع</option>
+        <option value="Apartment">شقة</option>
+        <option value="Villa">فيلا</option>
+        <option value="Duplex">دوبلكس</option>
+        <option value="Commercial">تجاري</option>
+        <option value="Administrative">إداري</option>
+        <option value="Land">أرض</option>
+    </select>
+    <select name="Status" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        <option value="Active" selected>نشط</option>
+        <option value="Archived">مؤرشف</option>
+        <option value="Sold">تم البيع</option>
+    </select>
+    <select name="SortBy" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        <option value="newest">الأحدث</option>
+        <option value="price_asc">السعر: الأقل</option>
+        <option value="price_desc">السعر: الأعلى</option>
+    </select>
+</form>
+
+<div id="property-list-container">
+    <partial name="_PropertyListPartial" model="Model.Items" />
+</div>

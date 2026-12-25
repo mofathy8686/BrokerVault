@@ -1,0 +1,26 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.14.35806.103
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BrokerVault.Web", "src\BrokerVault.Web\BrokerVault.Web.csproj", "{B7E2D9C4-4F5A-4E2A-9D8E-112233445566}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BrokerVault.Tests", "tests\BrokerVault.Tests\BrokerVault.Tests.csproj", "{A1B2C3D4-E5F6-4789-ABCD-665544332211}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{B7E2D9C4-4F5A-4E2A-9D8E-112233445566}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B7E2D9C4-4F5A-4E2A-9D8E-112233445566}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B7E2D9C4-4F5A-4E2A-9D8E-112233445566}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B7E2D9C4-4F5A-4E2A-9D8E-112233445566}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{A1B2C3D4-E5F6-4789-ABCD-665544332211}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A1B2C3D4-E5F6-4789-ABCD-665544332211}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A1B2C3D4-E5F6-4789-ABCD-665544332211}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A1B2C3D4-E5F6-4789-ABCD-665544332211}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

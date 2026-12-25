@@ -1,0 +1,18 @@
+[Unit]
+Description=Real Estate Broker Vault (ASP.NET Core 10)
+After=network.target postgresql.service
+
+[Service]
+WorkingDirectory=/var/www/broker-vault
+ExecStart=/usr/bin/dotnet /var/www/broker-vault/BrokerVault.Web.dll
+Restart=always
+RestartSec=5
+KillSignal=SIGINT
+SyslogIdentifier=broker-vault
+User=www-data
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=ASPNETCORE_URLS=http://127.0.0.1:5000
+EnvironmentFile=/etc/broker-vault/broker-vault.env
+
+[Install]
+WantedBy=multi-user.target

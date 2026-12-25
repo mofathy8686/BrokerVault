@@ -1,0 +1,96 @@
+@page "/Dashboard"
+@model BrokerVault.Web.Pages.Dashboard.IndexModel
+@{
+    ViewData["Title"] = "لوحة التحكم";
+}
+
+<div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">لوحة التحكم</h1>
+        <p class="mt-1 text-sm text-slate-600">ملخص خزنتك العقارية، المتابعات المستحقة، وحدود الاشتراك.</p>
+    </div>
+    <a asp-page="/Properties/Create" class="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">
+        + إضافة عقار جديد
+    </a>
+</div>
+
+<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="rounded-2xl border border-slate-200 bg-white p-5">
+        <p class="text-xs font-medium text-slate-500">إجمالي العقارات</p>
+        <p class="mt-2 font-mono text-2xl font-bold tabular-nums text-slate-900">@Model.TotalProperties</p>
+        <p class="mt-1 text-xs text-slate-500">نشط: @Model.ActiveProperties · مؤرشف: @Model.ArchivedProperties</p>
+    </div>
+
+    <div class="rounded-2xl border border-slate-200 bg-white p-5">
+        <p class="text-xs font-medium text-slate-500">العملاء والمتابعات</p>
+        <p class="mt-2 font-mono text-2xl font-bold tabular-nums text-slate-900">@Model.ClientsCount</p>
+        <p class="mt-1 text-xs text-slate-500">متابعات معلقة: @Model.PendingFollowUpsCount</p>
+    </div>
+
+    <div class="rounded-2xl border border-slate-200 bg-white p-5">
+        <p class="text-xs font-medium text-slate-500">التذكيرات القادمة</p>
+        <p class="mt-2 font-mono text-2xl font-bold tabular-nums text-amber-700">@Model.UnreadReminders.Count</p>
+        <p class="mt-1 text-xs text-slate-500">تنبيهات طلبات العملاء</p>
+    </div>
+
+    <div class="rounded-2xl border border-slate-200 bg-white p-5">
+        <p class="text-xs font-medium text-slate-500">الاشتراك والاستخدام</p>
+        <p class="mt-2 font-mono text-2xl font-bold tabular-nums text-sky-900">@Model.Quota.UsedProperties / @Model.Quota.PropertyLimit</p>
+        <p class="mt-1 text-xs text-slate-500">@Model.Quota.Status (@Model.Quota.PlanName)</p>
+    </div>
+</div>
+
+<div class="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
+    <section class="rounded-2xl border border-slate-200 bg-white p-5">
+        <div class="mb-4 flex items-center justify-between">
+            <h2 class="text-base font-bold text-slate-900">أحدث العقارات المضافة</h2>
+            <a asp-page="/Properties/Index" class="text-xs font-semibold text-sky-900 hover:underline">عرض الكل</a>
+        </div>
+        @if (Model.RecentProperties.Count == 0)
+        {
+            <p class="text-sm text-slate-500">لا توجد عقارات مضافة بعد.</p>
+        }
+        else
+        {
+            <ul class="divide-y divide-slate-100">
+                @foreach (var item in Model.RecentProperties)
+                {
+                    <li class="flex items-center justify-between py-3">
+                        <div>
+                            <a asp-page="/Properties/Details" asp-route-id="@item.Property.Id" class="text-sm font-semibold text-slate-900 hover:text-sky-900">
+                                @item.Property.Title
+                            </a>
+                            <p class="text-xs text-slate-500">@item.Property.Area · @item.Property.AreaSqm م² · المالك: @item.OwnerName</p>
+                        </div>
+                        <span class="font-mono text-sm font-semibold tabular-nums text-slate-800">
+                            @(item.Property.Price.HasValue ? $"{item.Property.Price:N0} ج.م" : "غير محدد")
+                        </span>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+
+    <section class="rounded-2xl border border-slate-200 bg-white p-5">
+        <div class="mb-4 flex items-center justify-between">
+            <h2 class="text-base font-bold text-slate-900">التذكيرات والتنبيهات المستحقة</h2>
+            <a asp-page="/Clients/FollowUps" class="text-xs font-semibold text-sky-900 hover:underline">إدارة المتابعات</a>
+        </div>
+        @if (Model.UnreadReminders.Count == 0)
+        {
+            <p class="text-sm text-slate-500">لا توجد تذكيرات معلقة حالياً.</p>
+        }
+        else
+        {
+            <ul class="divide-y divide-slate-100">
+                @foreach (var rem in Model.UnreadReminders)
+                {
+                    <li class="py-3">
+                        <p class="text-sm font-semibold text-slate-900">@rem.Title</p>
+                        <p class="mt-0.5 text-xs text-slate-600">@rem.Message</p>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+</div>

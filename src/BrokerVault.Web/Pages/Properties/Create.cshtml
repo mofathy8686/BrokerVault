@@ -1,0 +1,90 @@
+@page "/Properties/Create"
+@model BrokerVault.Web.Pages.Properties.CreateModel
+@{
+    ViewData["Title"] = "إضافة عقار";
+}
+
+<div class="mb-6">
+    <h1 class="text-2xl font-bold text-slate-900">إضافة عقار جديد</h1>
+    <p class="mt-1 text-sm text-slate-600">الاستخدام الحالي: <span class="font-mono font-semibold">@Model.Quota.UsedProperties / @Model.Quota.PropertyLimit</span></p>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+{
+    <div class="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+        @Model.ErrorMessage
+    </div>
+}
+
+<form method="post" class="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 bg-white p-6 sm:grid-cols-2">
+    <div class="sm:col-span-2">
+        <label asp-for="Title" class="mb-1 block text-sm font-medium text-slate-800">عنوان العقار</label>
+        <input asp-for="Title" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+    </div>
+
+    <div>
+        <label asp-for="OwnerId" class="mb-1 block text-sm font-medium text-slate-800">المالك (خاص بك فقط)</label>
+        <select asp-for="OwnerId" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm">
+            <option value="">اختر المالك...</option>
+            @foreach (var o in Model.Owners)
+            {
+                <option value="@o.Id">@o.Name (@o.PhoneNormalized)</option>
+            }
+        </select>
+    </div>
+
+    <div>
+        <label asp-for="PropertyType" class="mb-1 block text-sm font-medium text-slate-800">نوع العقار</label>
+        <select asp-for="PropertyType" asp-items="Html.GetEnumSelectList<PropertyType>()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"></select>
+    </div>
+
+    <div>
+        <label asp-for="Area" class="mb-1 block text-sm font-medium text-slate-800">المنطقة / الحي (يظهر في المشاركة)</label>
+        <input asp-for="Area" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+    </div>
+
+    <div>
+        <label asp-for="ExactAddress" class="mb-1 block text-sm font-medium text-slate-800">العنوان التفصيلي الداخلي (سري)</label>
+        <input asp-for="ExactAddress" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+    </div>
+
+    <div>
+        <label asp-for="AreaSqm" class="mb-1 block text-sm font-medium text-slate-800">المساحة (م²)</label>
+        <input asp-for="AreaSqm" type="number" step="0.01" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 font-mono text-sm" />
+    </div>
+
+    <div>
+        <label asp-for="Price" class="mb-1 block text-sm font-medium text-slate-800">السعر (اختياري)</label>
+        <input asp-for="Price" type="number" step="1" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 font-mono text-sm" />
+    </div>
+
+    <div>
+        <label asp-for="FinishingStatus" class="mb-1 block text-sm font-medium text-slate-800">التشطيب</label>
+        <select asp-for="FinishingStatus" asp-items="Html.GetEnumSelectList<FinishingStatus>()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"></select>
+    </div>
+
+    <div>
+        <label asp-for="DeliveryStatus" class="mb-1 block text-sm font-medium text-slate-800">الاستلام</label>
+        <select asp-for="DeliveryStatus" asp-items="Html.GetEnumSelectList<DeliveryStatus>()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"></select>
+    </div>
+
+    <div class="sm:col-span-2 flex items-center gap-2">
+        <input asp-for="ShowPriceInShare" type="checkbox" class="h-4 w-4 rounded border-slate-300" />
+        <label asp-for="ShowPriceInShare" class="text-sm text-slate-700">إظهار السعر في صفحة المشاركة العامة</label>
+    </div>
+
+    <div class="sm:col-span-2">
+        <label asp-for="PublicDescription" class="mb-1 block text-sm font-medium text-slate-800">الوصف العام للعميل</label>
+        <textarea asp-for="PublicDescription" rows="3" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"></textarea>
+    </div>
+
+    <div class="sm:col-span-2">
+        <label asp-for="InternalNotes" class="mb-1 block text-sm font-medium text-slate-800">ملاحظات الوسيط الداخلية (سرية)</label>
+        <textarea asp-for="InternalNotes" rows="2" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"></textarea>
+    </div>
+
+    <div class="sm:col-span-2 flex justify-end gap-3 pt-2">
+        <a asp-page="/Properties/Index" class="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700">إلغاء</a>
+        <button type="submit" class="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">حفظ العقار</button>
+    </div>
+</form>

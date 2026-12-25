@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "خزنة الوسيط العقاري",
+  "short_name": "خزنة الوسيط",
+  "description": "مساحة عمل خاصة للوسيط العقاري لإدارة العقارات والملاك والمشاركة الآمنة.",
+  "start_url": "/Dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "ar",
+  "theme_color": "#0f2942",
+  "background_color": "#f8fafc",
+  "icons": [
+    { "src": "/icons/pwa-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/pwa-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/pwa-maskable-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

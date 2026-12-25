@@ -1,0 +1,56 @@
+@page "/Clients/Requests"
+@model BrokerVault.Web.Pages.Clients.RequestsModel
+@{
+    ViewData["Title"] = "طلبات العملاء";
+}
+
+<div class="mb-6">
+    <h1 class="text-2xl font-bold text-slate-900">طلبات العملاء</h1>
+    <p class="mt-1 text-sm text-slate-600">سجل مواصفات العقار المطلوب وموعد المتابعة القادم.</p>
+</div>
+
+<form method="post" class="mb-6 grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:grid-cols-2">
+    <div>
+        <label asp-for="ClientId" class="mb-1 block text-xs font-medium text-slate-700">العميل</label>
+        <select asp-for="ClientId" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+            <option value="">اختر العميل...</option>
+            @foreach (var c in Model.Clients)
+            {
+                <option value="@c.Id">@c.FullName (@c.PhoneNormalized)</option>
+            }
+        </select>
+    </div>
+    <div>
+        <label asp-for="Budget" class="mb-1 block text-xs font-medium text-slate-700">الميزانية التقريبية (ج.م)</label>
+        <input asp-for="Budget" type="number" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm" />
+    </div>
+    <div>
+        <label asp-for="PreferredLocation" class="mb-1 block text-xs font-medium text-slate-700">المنطقة المفضلة</label>
+        <input asp-for="PreferredLocation" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+    </div>
+    <div>
+        <label asp-for="NextFollowUpAt" class="mb-1 block text-xs font-medium text-slate-700">موعد المتابعة القادم</label>
+        <input asp-for="NextFollowUpAt" type="datetime-local" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm" />
+    </div>
+    <div class="sm:col-span-2">
+        <label asp-for="Requirements" class="mb-1 block text-xs font-medium text-slate-700">المواصفات المطلوبة</label>
+        <textarea asp-for="Requirements" required rows="2" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"></textarea>
+    </div>
+    <div class="sm:col-span-2 flex justify-end">
+        <button type="submit" class="rounded-xl bg-slate-900 px-5 py-2 text-sm font-semibold text-white">حفظ الطلب</button>
+    </div>
+</form>
+
+<div class="rounded-2xl border border-slate-200 bg-white p-5 divide-y divide-slate-100">
+    @foreach (var req in Model.Requests)
+    {
+        <div class="py-3">
+            <p class="text-sm font-semibold text-slate-900">@req.Requirements</p>
+            <p class="mt-1 text-xs text-slate-500">
+                @(req.PreferredLocation ?? "أي منطقة") ·
+                الميزانية: @(req.Budget.HasValue ? $"{req.Budget:N0} ج.م" : "غير محددة") ·
+                الحالة: @req.Status
+            </p>
+        </div>
+    }
+</div>
