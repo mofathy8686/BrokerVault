@@ -68,16 +68,17 @@ public sealed class VaultDbContext : DbContext
             e.HasIndex(x => new { x.RequestIp, x.CreatedAt });
         });
 
-        // 3. Owners
+        // 3. Owners (Owners & Co-Brokers)
         modelBuilder.Entity<Owner>(e =>
         {
             e.ToTable("owners");
             e.HasKey(x => x.Id);
+            e.Property(x => x.ContactType).HasDefaultValue(ContactSourceType.Owner);
             e.Property(x => x.Name).HasMaxLength(160).IsRequired();
             e.Property(x => x.PhoneNormalized).HasMaxLength(32).IsRequired();
             e.Property(x => x.Notes).HasMaxLength(2000);
             e.HasIndex(x => new { x.BrokerId, x.PhoneNormalized }).IsUnique();
-            e.HasIndex(x => new { x.BrokerId, x.Name });
+            e.HasIndex(x => new { x.BrokerId, x.ContactType, x.Name });
             e.HasOne<Broker>().WithMany().HasForeignKey(x => x.BrokerId).OnDelete(DeleteBehavior.Restrict);
             e.HasQueryFilter(x => CurrentBrokerId != null && x.BrokerId == CurrentBrokerId);
         });
@@ -96,6 +97,7 @@ public sealed class VaultDbContext : DbContext
             e.Property(x => x.InternalNotes).HasMaxLength(4000);
             e.HasIndex(x => new { x.BrokerId, x.Status, x.CreatedAt });
             e.HasIndex(x => new { x.BrokerId, x.Area, x.PropertyType });
+            e.HasIndex(x => new { x.BrokerId, x.AreaSqm });
             e.HasIndex(x => new { x.BrokerId, x.Price });
             e.HasOne<Broker>().WithMany().HasForeignKey(x => x.BrokerId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Owner>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
@@ -156,19 +158,22 @@ public sealed class VaultDbContext : DbContext
             e.Property(x => x.Requirements).HasMaxLength(2000).IsRequired();
             e.Property(x => x.PreferredLocation).HasMaxLength(160);
             e.Property(x => x.Budget).HasPrecision(18, 2);
+            e.Property(x => x.MinAreaSqm).HasPrecision(12, 2);
             e.HasIndex(x => new { x.BrokerId, x.Status, x.NextFollowUpAt });
             e.HasOne<Client>().WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Cascade);
             e.HasQueryFilter(x => CurrentBrokerId != null && x.BrokerId == CurrentBrokerId);
         });
 
-        // 10. FollowUps
+        // 10. FollowUps (Viewings & Calls)
         modelBuilder.Entity<FollowUp>(e =>
         {
             e.ToTable("follow_ups");
             e.HasKey(x => x.Id);
+            e.Property(x => x.Type).HasDefaultValue(FollowUpType.Viewing);
             e.Property(x => x.Notes).HasMaxLength(2000);
             e.HasIndex(x => new { x.BrokerId, x.Status, x.DueAt });
             e.HasOne<ClientRequest>().WithMany().HasForeignKey(x => x.ClientRequestId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Property>().WithMany().HasForeignKey(x => x.PropertyId).OnDelete(DeleteBehavior.SetNull);
             e.HasQueryFilter(x => CurrentBrokerId != null && x.BrokerId == CurrentBrokerId);
         });
 

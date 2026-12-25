@@ -1,0 +1,23 @@
+@page
+@model BrokerVault.Web.Pages.ErrorModel
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = "حدث خطأ غير متوقع";
+}
+
+<div class="rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm space-y-4">
+    <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-rose-700 font-bold text-xl">!</div>
+    <h1 class="text-lg font-bold text-slate-900">حدث خطأ غير متوقع</h1>
+    <p class="text-sm text-slate-600">
+        نعتذر عن هذا العطل المؤقت. لم تتأثر بيانات خزنتك، ويمكنك المحاولة مرة أخرى الآن.
+    </p>
+    @if (!string.IsNullOrWhiteSpace(Model.RequestId))
+    {
+        <p class="text-xs text-slate-400 font-mono" dir="ltr">Ref: @Model.RequestId</p>
+    }
+    <div class="pt-2">
+        <a asp-page="/Dashboard/Index" class="inline-block rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">
+            العودة إلى لوحة التحكم
+        </a>
+    </div>
+</div>

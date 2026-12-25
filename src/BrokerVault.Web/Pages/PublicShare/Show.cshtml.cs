@@ -10,7 +10,7 @@ public sealed class ShowModel(PublicShareService publicShareService) : PageModel
     public PublicPropertyView? Property { get; set; }
     public string CanonicalUrl { get; set; } = string.Empty;
     public string? AbsoluteCoverImageUrl { get; set; }
-    public string WhatsAppFallbackUrl { get; set; } = string.Empty;
+    public string WhatsAppDirectUrl { get; set; } = string.Empty;
 
     public async Task<IActionResult> OnGetAsync(string slug, CancellationToken ct)
     {
@@ -32,8 +32,9 @@ public sealed class ShowModel(PublicShareService publicShareService) : PageModel
                 : $"{origin}{cover}";
         }
 
-        var message = $"{Property.Title} - {Property.Area}\nالمساحة: {Property.AreaSqm} م²\n{CanonicalUrl}";
-        WhatsAppFallbackUrl = $"https://wa.me/?text={WebUtility.UrlEncode(message)}";
+        var brokerDigits = new string(Property.BrokerPhoneForContact.Where(char.IsDigit).ToArray());
+        var message = $"مرحباً، أستفسر عن هذا العقار:\n{Property.Title} - {Property.Area}\nالمساحة: {Property.AreaSqm:0.##} م²\n{CanonicalUrl}";
+        WhatsAppDirectUrl = $"https://wa.me/{brokerDigits}?text={WebUtility.UrlEncode(message)}";
         return Page();
     }
 }

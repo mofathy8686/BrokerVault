@@ -1,53 +1,100 @@
-@page "/Owners"
+@page
 @model BrokerVault.Web.Pages.Owners.IndexModel
 @{
-    ViewData["Title"] = "الملاك";
+    ViewData["Title"] = "الملاك والوسطاء";
 }
 
-<div class="mb-6">
-    <h1 class="text-2xl font-bold text-slate-900">الملاك (سجل خاص بالوسيط)</h1>
-    <p class="mt-1 text-sm text-slate-600">بيانات الملاك معزولة تماماً ولا تظهر إطلاقاً في روابط المشاركة العامة.</p>
-</div>
+<div class="space-y-6">
+    <div>
+        <h1 class="text-xl font-bold text-slate-900">الملاك والوسطاء (مصادر العقارات السرية)</h1>
+        <p class="text-sm text-slate-500">سجل سري خاص بك فقط لحفظ بيانات الملاك والوسطاء الشركاء. لا يظهر أبداً في روابط المشاركة.</p>
+    </div>
 
-@if (!string.IsNullOrWhiteSpace(Model.StatusMessage))
-{
-    <div class="mb-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">@Model.StatusMessage</div>
-}
+    @if (!string.IsNullOrWhiteSpace(Model.StatusMessage))
+    {
+        <div class="rounded-lg border p-3 text-sm @(Model.IsError ? "border-rose-200 bg-rose-50 text-rose-800" : "border-emerald-200 bg-emerald-50 text-emerald-800")">
+            @Model.StatusMessage
+        </div>
+    }
 
-<div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
-    <form method="post" class="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
-        <h2 class="text-base font-bold text-slate-900">إضافة مالك جديد</h2>
-        <div>
-            <label asp-for="Name" class="mb-1 block text-xs font-medium text-slate-700">اسم المالك</label>
-            <input asp-for="Name" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+    <form method="post" class="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+        <h2 class="text-sm font-bold text-slate-900">إضافة مالك أو وسيط جديد</h2>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-4">
+            <select asp-for="ContactType" class="rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                <option value="@ContactSourceType.Owner">مالك مباشر</option>
+                <option value="@ContactSourceType.Broker">وسيط عقاري</option>
+            </select>
+            <input asp-for="Name" required placeholder="الاسم بالكامل" class="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <input asp-for="Phone" required dir="ltr" placeholder="010XXXXXXXX" class="rounded-lg border border-slate-300 px-3 py-2 text-sm text-left" />
+            <input asp-for="Notes" placeholder="ملاحظات خاصة (اختياري)" class="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
         </div>
-        <div>
-            <label asp-for="Phone" class="mb-1 block text-xs font-medium text-slate-700">رقم الهاتف</label>
-            <input asp-for="Phone" dir="ltr" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-left font-mono text-sm" />
-        </div>
-        <div>
-            <label asp-for="Notes" class="mb-1 block text-xs font-medium text-slate-700">ملاحظات خاصة</label>
-            <textarea asp-for="Notes" rows="3" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"></textarea>
-        </div>
-        <button type="submit" class="w-full rounded-xl bg-slate-900 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">حفظ المالك</button>
+        <button type="submit" class="rounded-lg bg-slate-900 px-5 py-2 text-sm font-semibold text-white hover:bg-slate-800">
+            حفظ في الخزنة
+        </button>
     </form>
 
-    <div class="rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-2">
-        <h2 class="mb-4 text-base font-bold text-slate-900">قائمة الملاك</h2>
-        <div class="divide-y divide-slate-100">
-            @foreach (var owner in Model.Owners)
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+            <a asp-page="/Owners/Index" asp-route-Search="@Model.Search"
+               class="rounded-lg px-3 py-1.5 text-xs font-semibold @(Model.FilterType is null ? "bg-slate-900 text-white" : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50")">
+                الكل
+            </a>
+            <a asp-page="/Owners/Index" asp-route-FilterType="@ContactSourceType.Owner" asp-route-Search="@Model.Search"
+               class="rounded-lg px-3 py-1.5 text-xs font-semibold @(Model.FilterType == ContactSourceType.Owner ? "bg-slate-900 text-white" : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50")">
+                الملاك فقط
+            </a>
+            <a asp-page="/Owners/Index" asp-route-FilterType="@ContactSourceType.Broker" asp-route-Search="@Model.Search"
+               class="rounded-lg px-3 py-1.5 text-xs font-semibold @(Model.FilterType == ContactSourceType.Broker ? "bg-slate-900 text-white" : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50")">
+                الوسطاء فقط
+            </a>
+        </div>
+
+        <form method="get" class="flex items-center gap-2">
+            @if (Model.FilterType.HasValue)
             {
-                <div class="flex items-center justify-between py-3">
-                    <div>
-                        <p class="text-sm font-semibold text-slate-900">@owner.Name</p>
-                        @if (!string.IsNullOrWhiteSpace(owner.Notes))
-                        {
-                            <p class="text-xs text-slate-500">@owner.Notes</p>
-                        }
+                <input type="hidden" name="FilterType" value="@Model.FilterType" />
+            }
+            <input asp-for="Search" placeholder="بحث بالاسم أو الرقم..." class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm" />
+            <button type="submit" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                بحث
+            </button>
+        </form>
+    </div>
+
+    @if (Model.Contacts.Count == 0)
+    {
+        <div class="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+            لا توجد سجلات مطابقة حالياً.
+        </div>
+    }
+    else
+    {
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+            @foreach (var item in Model.Contacts)
+            {
+                var o = item.Owner;
+                var isBroker = o.ContactType == ContactSourceType.Broker;
+                <div class="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="font-bold text-slate-900">@o.Name</span>
+                                <span class="rounded-full px-2 py-0.5 text-xs font-medium @(isBroker ? "bg-indigo-50 text-indigo-700" : "bg-emerald-50 text-emerald-700")">
+                                    @ArabicLabels.ContactSourceLabel(o.ContactType)
+                                </span>
+                            </div>
+                            <a href="tel:@o.PhoneNormalized" class="text-xs text-slate-600 font-mono hover:underline" dir="ltr">@o.PhoneNormalized</a>
+                        </div>
+                        <span class="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                            @item.PropertyCount عقار
+                        </span>
                     </div>
-                    <span dir="ltr" class="font-mono text-xs font-semibold text-slate-700">@owner.PhoneNormalized</span>
+                    @if (!string.IsNullOrWhiteSpace(o.Notes))
+                    {
+                        <p class="text-xs text-slate-600 border-t border-slate-100 pt-2">@o.Notes</p>
+                    }
                 </div>
             }
         </div>
-    </div>
+    }
 </div>

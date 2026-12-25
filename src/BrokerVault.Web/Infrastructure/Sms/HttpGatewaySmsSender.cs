@@ -8,7 +8,7 @@ namespace BrokerVault.Web.Infrastructure.Sms;
 
 /// <summary>
 /// Production SMS sender using IHttpClientFactory. Keeps API keys strictly server-side.
-/// Never logs raw OTP codes or full phone numbers.
+/// Logs OTP code ONLY in Development when DevConsole provider is explicitly active.
 /// </summary>
 public sealed class HttpGatewaySmsSender(
     IHttpClientFactory httpClientFactory,
@@ -29,7 +29,7 @@ public sealed class HttpGatewaySmsSender(
 
         if (string.Equals(_opts.Provider, "DevConsole", StringComparison.OrdinalIgnoreCase) && env.IsDevelopment())
         {
-            logger.LogInformation("[DEV ONLY] OTP for {Phone} is: {OtpCode} (Do not enable DevConsole in Production)", masked, otpCode);
+            logger.LogWarning("[DEV ONLY] OTP for {Phone} => {OtpCode} (Do not enable DevConsole in Production)", masked, otpCode);
             return new SmsSendResult(true, "DevConsoleDispatched");
         }
 

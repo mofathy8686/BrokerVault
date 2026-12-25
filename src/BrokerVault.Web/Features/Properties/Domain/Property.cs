@@ -11,7 +11,9 @@ public enum PropertyType
     Commercial = 5,
     Administrative = 6,
     Land = 7,
-    Chalet = 8
+    Chalet = 8,
+    Building = 9,
+    Clinic = 10
 }
 
 public enum FinishingStatus
@@ -50,7 +52,7 @@ public sealed class Property : IBrokerOwnedEntity
     public decimal? Price { get; set; } // Optional per PDF spec
     public bool ShowPriceInShare { get; set; } = true;
     public string? PublicDescription { get; set; }
-    public FinishingStatus FinishingStatus { get; set; } = FinishingStatus.FullyFinished;
+    public FinishingStatus? FinishingStatus { get; set; } = Domain.FinishingStatus.FullyFinished; // Null for Land
     public DeliveryStatus DeliveryStatus { get; set; } = DeliveryStatus.Immediate;
     public string? InternalNotes { get; set; } // Private broker notes (NEVER shared publicly)
     public PropertyStatus Status { get; set; } = PropertyStatus.Active;

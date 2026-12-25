@@ -16,7 +16,9 @@ public sealed record PropertyFilter(
     PropertyStatus? Status = PropertyStatus.Active,
     decimal? MinPrice = null,
     decimal? MaxPrice = null,
-    string SortBy = "newest");
+    string SortBy = "newest",
+    decimal? MinArea = null,
+    decimal? MaxArea = null);
 
 public sealed record PropertyCreateInput(
     Guid OwnerId,
@@ -28,7 +30,7 @@ public sealed record PropertyCreateInput(
     decimal? Price,
     bool ShowPriceInShare,
     string? PublicDescription,
-    FinishingStatus FinishingStatus,
+    FinishingStatus? FinishingStatus,
     DeliveryStatus DeliveryStatus,
     string? InternalNotes);
 
@@ -38,7 +40,8 @@ public sealed record PropertyListItem(
     string OwnerPhone,
     int ImageCount,
     string? CoverImageKey,
-    bool HasActiveShareLink);
+    bool HasActiveShareLink,
+    ContactSourceType OwnerContactType = ContactSourceType.Owner);
 
 public sealed record PropertyOpResult(bool Success, string Message, Property? Property = null);
 
@@ -51,6 +54,7 @@ public sealed class PropertiesService(
     public async Task<IReadOnlyList<PropertyListItem>> SearchAsync(PropertyFilter filter, CancellationToken ct = default)
     {
         var brokerId = tenantContext.RequireBrokerId();
+        var isNpgsql = db.Database.IsNpgsql();
 
         var query = from p in db.Properties.AsNoTracking()
                     join o in db.Owners.AsNoTracking() on p.OwnerId equals o.Id
@@ -63,11 +67,25 @@ public sealed class PropertiesService(
         if (!string.IsNullOrWhiteSpace(filter.Area))
         {
             var area = filter.Area.Trim();
-            query = query.Where(x => x.p.Area.Contains(area));
+            if (isNpgsql)
+            {
+                var pattern = $"%{area}%";
+                query = query.Where(x => EF.Functions.ILike(x.p.Area, pattern));
+            }
+            else
+            {
+                query = query.Where(x => x.p.Area.Contains(area));
+            }
         }
 
         if (filter.Type.HasValue)
             query = query.Where(x => x.p.PropertyType == filter.Type.Value);
+
+        if (filter.MinArea.HasValue)
+            query = query.Where(x => x.p.AreaSqm >= filter.MinArea.Value);
+
+        if (filter.MaxArea.HasValue)
+            query = query.Where(x => x.p.AreaSqm <= filter.MaxArea.Value);
 
         if (filter.MinPrice.HasValue)
             query = query.Where(x => x.p.Price >= filter.MinPrice.Value);
@@ -78,17 +96,31 @@ public sealed class PropertiesService(
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var term = filter.Search.Trim();
-            query = query.Where(x =>
-                x.p.Title.Contains(term) ||
-                x.p.Area.Contains(term) ||
-                (x.p.PublicDescription != null && x.p.PublicDescription.Contains(term)) ||
-                x.o.Name.Contains(term));
+            if (isNpgsql)
+            {
+                var pattern = $"%{term}%";
+                query = query.Where(x =>
+                    EF.Functions.ILike(x.p.Title, pattern) ||
+                    EF.Functions.ILike(x.p.Area, pattern) ||
+                    (x.p.PublicDescription != null && EF.Functions.ILike(x.p.PublicDescription, pattern)) ||
+                    EF.Functions.ILike(x.o.Name, pattern));
+            }
+            else
+            {
+                query = query.Where(x =>
+                    x.p.Title.Contains(term) ||
+                    x.p.Area.Contains(term) ||
+                    (x.p.PublicDescription != null && x.p.PublicDescription.Contains(term)) ||
+                    x.o.Name.Contains(term));
+            }
         }
 
         query = filter.SortBy switch
         {
             "price_asc" => query.OrderBy(x => x.p.Price ?? decimal.MaxValue),
             "price_desc" => query.OrderByDescending(x => x.p.Price ?? 0m),
+            "area_desc" => query.OrderByDescending(x => x.p.AreaSqm),
+            "area_asc" => query.OrderBy(x => x.p.AreaSqm),
             "oldest" => query.OrderBy(x => x.p.CreatedAt),
             _ => query.OrderByDescending(x => x.p.CreatedAt)
         };
@@ -96,11 +128,12 @@ public sealed class PropertiesService(
         var rows = await query.Take(100).ToListAsync(ct);
         var propIds = rows.Select(x => x.p.Id).ToList();
 
-        var imagesByProp = await db.PropertyImages.AsNoTracking()
+        var imagesByProp = (await db.PropertyImages.AsNoTracking()
             .Where(x => x.BrokerId == brokerId && propIds.Contains(x.PropertyId))
             .OrderBy(x => x.SortOrder)
+            .ToListAsync(ct))
             .GroupBy(x => x.PropertyId)
-            .ToDictionaryAsync(g => g.Key, g => g.ToList(), ct);
+            .ToDictionary(g => g.Key, g => g.ToList());
 
         var activeShares = await db.ShareLinks.AsNoTracking()
             .Where(x => x.BrokerId == brokerId && propIds.Contains(x.PropertyId) && !x.IsRevoked)
@@ -117,8 +150,60 @@ public sealed class PropertiesService(
                 r.o.PhoneNormalized,
                 imgs?.Count ?? 0,
                 imgs?.FirstOrDefault()?.R2ObjectKey,
-                activeShares.Contains(r.p.Id));
+                activeShares.Contains(r.p.Id),
+                r.o.ContactType);
         }).ToList();
+    }
+
+    public async Task<IReadOnlyList<PropertyListItem>> GetRecentAsync(int count = 5, CancellationToken ct = default)
+    {
+        var brokerId = tenantContext.RequireBrokerId();
+        var rows = await (
+            from p in db.Properties.AsNoTracking()
+            join o in db.Owners.AsNoTracking() on p.OwnerId equals o.Id
+            where p.BrokerId == brokerId && o.BrokerId == brokerId
+            orderby p.CreatedAt descending
+            select new { p, o }
+        ).Take(count).ToListAsync(ct);
+
+        var propIds = rows.Select(x => x.p.Id).ToList();
+        var imagesByProp = (await db.PropertyImages.AsNoTracking()
+            .Where(x => x.BrokerId == brokerId && propIds.Contains(x.PropertyId))
+            .OrderBy(x => x.SortOrder)
+            .ToListAsync(ct))
+            .GroupBy(x => x.PropertyId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var activeShares = await db.ShareLinks.AsNoTracking()
+            .Where(x => x.BrokerId == brokerId && propIds.Contains(x.PropertyId) && !x.IsRevoked)
+            .Select(x => x.PropertyId)
+            .Distinct()
+            .ToHashSetAsync(ct);
+
+        return rows.Select(r =>
+        {
+            imagesByProp.TryGetValue(r.p.Id, out var imgs);
+            return new PropertyListItem(
+                r.p,
+                r.o.Name,
+                r.o.PhoneNormalized,
+                imgs?.Count ?? 0,
+                imgs?.FirstOrDefault()?.R2ObjectKey,
+                activeShares.Contains(r.p.Id),
+                r.o.ContactType);
+        }).ToList();
+    }
+
+    public async Task<IReadOnlyList<string>> ListDistinctAreasAsync(CancellationToken ct = default)
+    {
+        var brokerId = tenantContext.RequireBrokerId();
+        return await db.Properties.AsNoTracking()
+            .Where(x => x.BrokerId == brokerId && !string.IsNullOrWhiteSpace(x.Area))
+            .Select(x => x.Area)
+            .Distinct()
+            .OrderBy(x => x)
+            .Take(100)
+            .ToListAsync(ct);
     }
 
     public async Task<Property?> GetOwnedAsync(Guid propertyId, CancellationToken ct = default)
@@ -131,18 +216,20 @@ public sealed class PropertiesService(
     {
         var brokerId = tenantContext.RequireBrokerId();
 
-        // Mandatory server-side subscription & property limit enforcement (Phase 7 rule)
+        // Mandatory server-side subscription & property limit enforcement
         var quota = await billingService.EvaluatePropertyQuotaAsync(ct);
         if (!quota.Allowed)
-            return new PropertyOpResult(false, quota.BlockReason ?? "تم الوصول إلى حد الباقة الحالية.");
+            return new PropertyOpResult(false, quota.BlockReason ?? "ØªÙ… Ø§Ù„ÙˆØµÙˆÙ„ Ø¥Ù„Ù‰ Ø­Ø¯ Ø§Ù„Ø¨Ø§Ù‚Ø© Ø§Ù„Ø­Ø§Ù„ÙŠØ©.");
 
         if (string.IsNullOrWhiteSpace(input.Title) || string.IsNullOrWhiteSpace(input.Area) || input.AreaSqm <= 0)
-            return new PropertyOpResult(false, "يرجى إدخال عنوان العقار والمنطقة والمساحة بشكل صحيح.");
+            return new PropertyOpResult(false, "ÙŠØ±Ø¬Ù‰ Ø¥Ø¯Ø®Ø§Ù„ Ø¹Ù†ÙˆØ§Ù† Ø§Ù„Ø¹Ù‚Ø§Ø± ÙˆØ§Ù„Ù…Ù†Ø·Ù‚Ø© ÙˆØ§Ù„Ù…Ø³Ø§Ø­Ø© Ø¨Ø´ÙƒÙ„ ØµØ­ÙŠØ­.");
 
         // Explicit ownership verification on referenced OwnerId (prevents IDOR linking another broker's owner)
         var ownerExists = await db.Owners.AnyAsync(x => x.Id == input.OwnerId && x.BrokerId == brokerId, ct);
         if (!ownerExists)
-            return new PropertyOpResult(false, "المالك المحدد غير تابع لحسابك أو غير موجود.");
+            return new PropertyOpResult(false, "Ø§Ù„Ù…Ø§Ù„Ùƒ Ø£Ùˆ Ø§Ù„ÙˆØ³ÙŠØ· Ø§Ù„Ù…Ø­Ø¯Ø¯ ØºÙŠØ± ØªØ§Ø¨Ø¹ Ù„Ø­Ø³Ø§Ø¨Ùƒ Ø£Ùˆ ØºÙŠØ± Ù…ÙˆØ¬ÙˆØ¯.");
+
+        var finishing = input.PropertyType == PropertyType.Land ? null : input.FinishingStatus;
 
         var now = DateTimeOffset.UtcNow;
         var prop = new Property
@@ -158,7 +245,7 @@ public sealed class PropertiesService(
             Price = input.Price,
             ShowPriceInShare = input.ShowPriceInShare,
             PublicDescription = input.PublicDescription?.Trim(),
-            FinishingStatus = input.FinishingStatus,
+            FinishingStatus = finishing,
             DeliveryStatus = input.DeliveryStatus,
             InternalNotes = input.InternalNotes?.Trim(),
             Status = PropertyStatus.Active,
@@ -172,7 +259,7 @@ public sealed class PropertiesService(
         await billingService.RecordUsageEventAsync(brokerId, "PropertyCreated", 1, prop.Id, ct);
         await auditLogger.LogAsync(brokerId, brokerId.ToString(), "PropertyCreated", "Property", prop.Id.ToString(), null, ip, ct);
 
-        return new PropertyOpResult(true, "تمت إضافة العقار إلى خزنتك الخاصة.", prop);
+        return new PropertyOpResult(true, "ØªÙ…Øª Ø¥Ø¶Ø§ÙØ© Ø§Ù„Ø¹Ù‚Ø§Ø± Ø¥Ù„Ù‰ Ø®Ø²Ù†ØªÙƒ Ø§Ù„Ø®Ø§ØµØ©.", prop);
     }
 
     public async Task<PropertyOpResult> UpdateAsync(Guid propertyId, PropertyCreateInput input, string? ip = null, CancellationToken ct = default)
@@ -180,11 +267,14 @@ public sealed class PropertiesService(
         var brokerId = tenantContext.RequireBrokerId();
         var prop = await db.Properties.FirstOrDefaultAsync(x => x.Id == propertyId && x.BrokerId == brokerId, ct);
         if (prop is null)
-            return new PropertyOpResult(false, "العقار غير موجود أو لا تملك صلاحية تعديله.");
+            return new PropertyOpResult(false, "Ø§Ù„Ø¹Ù‚Ø§Ø± ØºÙŠØ± Ù…ÙˆØ¬ÙˆØ¯ Ø£Ùˆ Ù„Ø§ ØªÙ…Ù„Ùƒ ØµÙ„Ø§Ø­ÙŠØ© ØªØ¹Ø¯ÙŠÙ„Ù‡.");
+
+        if (string.IsNullOrWhiteSpace(input.Title) || string.IsNullOrWhiteSpace(input.Area) || input.AreaSqm <= 0)
+            return new PropertyOpResult(false, "ÙŠØ±Ø¬Ù‰ Ø¥Ø¯Ø®Ø§Ù„ Ø¹Ù†ÙˆØ§Ù† Ø§Ù„Ø¹Ù‚Ø§Ø± ÙˆØ§Ù„Ù…Ù†Ø·Ù‚Ø© ÙˆØ§Ù„Ù…Ø³Ø§Ø­Ø© Ø¨Ø´ÙƒÙ„ ØµØ­ÙŠØ­.");
 
         var ownerExists = await db.Owners.AnyAsync(x => x.Id == input.OwnerId && x.BrokerId == brokerId, ct);
         if (!ownerExists)
-            return new PropertyOpResult(false, "المالك المحدد غير صحيح.");
+            return new PropertyOpResult(false, "Ø§Ù„Ù…Ø§Ù„Ùƒ Ø£Ùˆ Ø§Ù„ÙˆØ³ÙŠØ· Ø§Ù„Ù…Ø­Ø¯Ø¯ ØºÙŠØ± ØµØ­ÙŠØ­.");
 
         prop.OwnerId = input.OwnerId;
         prop.Title = input.Title.Trim();
@@ -195,14 +285,14 @@ public sealed class PropertiesService(
         prop.Price = input.Price;
         prop.ShowPriceInShare = input.ShowPriceInShare;
         prop.PublicDescription = input.PublicDescription?.Trim();
-        prop.FinishingStatus = input.FinishingStatus;
+        prop.FinishingStatus = input.PropertyType == PropertyType.Land ? null : input.FinishingStatus;
         prop.DeliveryStatus = input.DeliveryStatus;
         prop.InternalNotes = input.InternalNotes?.Trim();
         prop.UpdatedAt = DateTimeOffset.UtcNow;
 
         await db.SaveChangesAsync(ct);
         await auditLogger.LogAsync(brokerId, brokerId.ToString(), "PropertyUpdated", "Property", prop.Id.ToString(), null, ip, ct);
-        return new PropertyOpResult(true, "تم حفظ تعديلات العقار.", prop);
+        return new PropertyOpResult(true, "ØªÙ… Ø­ÙØ¸ ØªØ¹Ø¯ÙŠÙ„Ø§Øª Ø§Ù„Ø¹Ù‚Ø§Ø±.", prop);
     }
 
     public async Task<PropertyOpResult> SetStatusAsync(Guid propertyId, PropertyStatus status, string? ip = null, CancellationToken ct = default)
@@ -210,14 +300,14 @@ public sealed class PropertiesService(
         var brokerId = tenantContext.RequireBrokerId();
         var prop = await db.Properties.FirstOrDefaultAsync(x => x.Id == propertyId && x.BrokerId == brokerId, ct);
         if (prop is null)
-            return new PropertyOpResult(false, "العقار غير موجود.");
+            return new PropertyOpResult(false, "Ø§Ù„Ø¹Ù‚Ø§Ø± ØºÙŠØ± Ù…ÙˆØ¬ÙˆØ¯.");
 
         prop.Status = status;
         prop.UpdatedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
 
         await auditLogger.LogAsync(brokerId, brokerId.ToString(), $"PropertyStatus:{status}", "Property", prop.Id.ToString(), null, ip, ct);
-        return new PropertyOpResult(true, status == PropertyStatus.Archived ? "تمت أرشفة العقار." : "تم تحديث حالة العقار.", prop);
+        return new PropertyOpResult(true, status == PropertyStatus.Archived ? "ØªÙ…Øª Ø£Ø±Ø´ÙØ© Ø§Ù„Ø¹Ù‚Ø§Ø±." : "ØªÙ… ØªØ­Ø¯ÙŠØ« Ø­Ø§Ù„Ø© Ø§Ù„Ø¹Ù‚Ø§Ø±.", prop);
     }
 
     public async Task<PropertyOpResult> DeleteWithMediaAsync(Guid propertyId, string? ip = null, CancellationToken ct = default)
@@ -225,16 +315,14 @@ public sealed class PropertiesService(
         var brokerId = tenantContext.RequireBrokerId();
         var prop = await db.Properties.FirstOrDefaultAsync(x => x.Id == propertyId && x.BrokerId == brokerId, ct);
         if (prop is null)
-            return new PropertyOpResult(false, "العقار غير موجود.");
+            return new PropertyOpResult(false, "Ø§Ù„Ø¹Ù‚Ø§Ø± ØºÙŠØ± Ù…ÙˆØ¬ÙˆØ¯.");
 
         var imageKeys = await db.PropertyImages
             .Where(x => x.BrokerId == brokerId && x.PropertyId == propertyId)
             .Select(x => x.R2ObjectKey)
             .ToListAsync(ct);
 
-        
-
-        // Queue reliable R2 deletion before cascade DB removal (PDF Section 14)
+        // Single SaveChangesAsync is already atomic in PostgreSQL and fully retry-safe with EnableRetryOnFailure
         foreach (var key in imageKeys)
         {
             db.PendingR2Deletions.Add(new PendingR2Deletion
@@ -248,10 +336,9 @@ public sealed class PropertiesService(
 
         db.Properties.Remove(prop);
         await db.SaveChangesAsync(ct);
-        
 
         await auditLogger.LogAsync(brokerId, brokerId.ToString(), "PropertyDeleted", "Property", propertyId.ToString(),
             new { queuedR2Deletions = imageKeys.Count }, ip, ct);
-        return new PropertyOpResult(true, "تم حذف العقار وجدولة حذف صوره من التخزين السحابي.");
+        return new PropertyOpResult(true, "ØªÙ… Ø­Ø°Ù Ø§Ù„Ø¹Ù‚Ø§Ø± ÙˆØ¬Ø¯ÙˆÙ„Ø© Ø­Ø°Ù ØµÙˆØ±Ù‡ Ù…Ù† Ø§Ù„ØªØ®Ø²ÙŠÙ† Ø§Ù„Ø³Ø­Ø§Ø¨ÙŠ.");
     }
 }

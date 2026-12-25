@@ -1,4 +1,4 @@
-using System.Threading.RateLimiting;
+﻿using System.Threading.RateLimiting;
 using BrokerVault.Web.Features.Auth.Services;
 using BrokerVault.Web.Features.Billing.Services;
 using BrokerVault.Web.Features.Clients.Services;
@@ -59,7 +59,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     {
         options.Cookie.Name = cookieName;
         options.Cookie.HttpOnly = true;
-        options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+        options.Cookie.SecurePolicy = (builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always);
         options.Cookie.SameSite = SameSiteMode.Lax;
         options.ExpireTimeSpan = TimeSpan.FromDays(sessionDays);
         options.SlidingExpiration = true;
@@ -72,7 +72,7 @@ builder.Services.AddAntiforgery(options =>
 {
     options.HeaderName = "X-CSRF-TOKEN";
     options.Cookie.HttpOnly = true;
-    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SecurePolicy = (builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always);
     options.Cookie.SameSite = SameSiteMode.Strict;
 });
 
@@ -90,6 +90,7 @@ builder.Services.AddRateLimiter(options =>
 
 builder.Services.AddRazorPages(options =>
 {
+    options.Conventions.AddPageRoute("/Dashboard/Index", "");
     options.Conventions.AuthorizeFolder("/Dashboard");
     options.Conventions.AuthorizeFolder("/Properties");
     options.Conventions.AuthorizeFolder("/Owners");
@@ -98,7 +99,6 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AuthorizeFolder("/Settings");
     options.Conventions.AllowAnonymousToFolder("/Auth");
     options.Conventions.AllowAnonymousToFolder("/PublicShare");
-    options.Conventions.AddPageRoute("/Dashboard/Index", "");
 });
 
 builder.Services.AddHealthChecks()
@@ -143,3 +143,4 @@ app.MapRazorPages();
 app.Run();
 
 public partial class Program;
+

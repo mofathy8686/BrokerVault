@@ -1,45 +1,194 @@
-@page "/Clients"
+@page
 @model BrokerVault.Web.Pages.Clients.IndexModel
 @{
-    ViewData["Title"] = "العملاء";
+    ViewData["Title"] = "العملاء والمعاينات";
+    var pendingFollowUps = Model.FollowUps.Where(x => x.FollowUp.Status == FollowUpStatus.Pending).ToList();
+    var completedFollowUps = Model.FollowUps.Where(x => x.FollowUp.Status != FollowUpStatus.Pending).Take(10).ToList();
+    var nowUtc = DateTimeOffset.UtcNow;
 }
 
-<div class="mb-6">
-    <h1 class="text-2xl font-bold text-slate-900">العملاء</h1>
-    <p class="mt-1 text-sm text-slate-600">سجل العملاء المشترين والمستثمرين الخاص بك.</p>
-</div>
+<div class="space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-xl font-bold text-slate-900">العملاء وجدول المعاينات</h1>
+            <p class="text-sm text-slate-500">سجل عملاءك، جدوِل مواعيد المعاينات والمتابعات، واحفظ التذكير مباشرة في تقويم موبايلك.</p>
+        </div>
+        <a asp-page="/Clients/Requests" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            طلبات العملاء ومطابقة العقارات
+        </a>
+    </div>
 
-<div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
-    <form method="post" class="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
-        <h2 class="text-base font-bold text-slate-900">إضافة عميل</h2>
-        <div>
-            <label asp-for="FullName" class="mb-1 block text-xs font-medium text-slate-700">اسم العميل</label>
-            <input asp-for="FullName" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+    @if (!string.IsNullOrWhiteSpace(Model.StatusMessage))
+    {
+        <div class="rounded-lg border p-3 text-sm @(Model.IsError ? "border-rose-200 bg-rose-50 text-rose-800" : "border-emerald-200 bg-emerald-50 text-emerald-800")">
+            @Model.StatusMessage
         </div>
-        <div>
-            <label asp-for="Phone" class="mb-1 block text-xs font-medium text-slate-700">رقم الهاتف</label>
-            <input asp-for="Phone" dir="ltr" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-left font-mono text-sm" />
+    }
+
+    <!-- Add Client + Optional Viewing Form -->
+    <form method="post" asp-page-handler="AddClient" class="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+        <h2 class="text-sm font-bold text-slate-900">إضافة عميل جديد أو حجز موعد معاينة</h2>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <input asp-for="FullName" required placeholder="اسم العميل *" class="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <input asp-for="Phone" required dir="ltr" placeholder="رقم هاتف العميل (010...)" class="rounded-lg border border-slate-300 px-3 py-2 text-sm text-left" />
+            <input asp-for="Notes" placeholder="ملاحظات عن العميل (اختياري)" class="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
         </div>
-        <div>
-            <label asp-for="Notes" class="mb-1 block text-xs font-medium text-slate-700">ملاحظات</label>
-            <textarea asp-for="Notes" rows="2" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"></textarea>
+
+        <div class="rounded-lg bg-slate-50 p-4 border border-slate-200 space-y-3">
+            <div class="text-xs font-semibold text-slate-700">حجز موعد معاينة أو متابعة (اختياري)</div>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                <select asp-for="AppointmentType" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+                    <option value="@FollowUpType.Viewing">معاينة عقار</option>
+                    <option value="@FollowUpType.Call">مكالمة / متابعة</option>
+                </select>
+                <input asp-for="AppointmentAt" type="datetime-local" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+                <select asp-for="PropertyId" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+                    <option value="">بدون ربط بعقار محدد</option>
+                    @foreach (var item in Model.ActiveProperties)
+                    {
+                        <option value="@item.Property.Id">@item.Property.Title (@item.Property.Area)</option>
+                    }
+                </select>
+                <input asp-for="AppointmentNotes" placeholder="ملاحظة الموعد (مثال: أمام البوابة)" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+            </div>
         </div>
-        <button type="submit" class="w-full rounded-xl bg-slate-900 py-2.5 text-sm font-semibold text-white">حفظ العميل</button>
+
+        <button type="submit" class="rounded-lg bg-slate-900 px-5 py-2 text-sm font-semibold text-white hover:bg-slate-800">
+            حفظ العميل والموعد
+        </button>
     </form>
 
-    <div class="rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-2">
-        <h2 class="mb-4 text-base font-bold text-slate-900">قائمة العملاء</h2>
-        <div class="divide-y divide-slate-100">
-            @foreach (var c in Model.Clients)
-            {
-                <div class="flex items-center justify-between py-3">
-                    <div>
-                        <p class="text-sm font-semibold text-slate-900">@c.FullName</p>
-                        <p class="text-xs text-slate-500">@c.Notes</p>
-                    </div>
-                    <span dir="ltr" class="font-mono text-xs text-slate-700">@c.PhoneNormalized</span>
-                </div>
-            }
+    <!-- Tabs -->
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+        <div class="flex items-center gap-2">
+            <a asp-page="/Clients/Index" asp-route-Tab="viewings"
+               class="rounded-lg px-4 py-2 text-sm font-semibold @(Model.Tab != "clients" ? "bg-slate-900 text-white" : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50")">
+                المعاينات والمتابعات القادمة (@pendingFollowUps.Count)
+            </a>
+            <a asp-page="/Clients/Index" asp-route-Tab="clients"
+               class="rounded-lg px-4 py-2 text-sm font-semibold @(Model.Tab == "clients" ? "bg-slate-900 text-white" : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50")">
+                كل العملاء (@Model.Clients.Count)
+            </a>
         </div>
+
+        @if (Model.Tab == "clients")
+        {
+            <form method="get" class="flex items-center gap-2">
+                <input type="hidden" name="Tab" value="clients" />
+                <input asp-for="Search" placeholder="بحث باسم العميل أو رقمه..." class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm" />
+                <button type="submit" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">بحث</button>
+            </form>
+        }
     </div>
+
+    @if (Model.Tab != "clients")
+    {
+        <!-- Viewings & Follow-ups Tab -->
+        @if (pendingFollowUps.Count == 0)
+        {
+            <div class="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+                لا توجد معاينات أو متابعات قائمة حالياً. يمكنك إضافة موعد جديد من النموذج أعلاه.
+            </div>
+        }
+        else
+        {
+            <div class="space-y-3">
+                @foreach (var item in pendingFollowUps)
+                {
+                    var isOverdue = item.FollowUp.DueAt < nowUtc;
+                    var isViewing = item.FollowUp.Type == FollowUpType.Viewing;
+                    <div class="rounded-xl border p-4 bg-white @(isOverdue ? "border-rose-300 bg-rose-50/30" : "border-slate-200") flex flex-wrap items-center justify-between gap-4">
+                        <div class="space-y-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold @(isViewing ? "bg-indigo-50 text-indigo-800" : "bg-slate-100 text-slate-700")">
+                                    @ArabicLabels.FollowUpTypeLabel(item.FollowUp.Type)
+                                </span>
+                                <span class="font-bold text-slate-900">@item.ClientName</span>
+                                <a href="tel:@item.ClientPhone" class="text-xs font-mono text-slate-600 underline" dir="ltr">@item.ClientPhone</a>
+                                @if (isOverdue)
+                                {
+                                    <span class="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-800">متأخر</span>
+                                }
+                            </div>
+                            <div class="text-xs text-slate-600">
+                                الموعد: <strong>@item.FollowUp.DueAt.ToLocalTime().ToString("yyyy/MM/dd - hh:mm tt")</strong>
+                                @if (!string.IsNullOrWhiteSpace(item.PropertyTitle))
+                                {
+                                    <span> • العقار: <strong>@item.PropertyTitle</strong> (@item.PropertyArea)</span>
+                                }
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(item.FollowUp.Notes))
+                            {
+                                <div class="text-xs text-slate-500">@item.FollowUp.Notes</div>
+                            }
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <a asp-page-handler="CalendarIcs" asp-route-followUpId="@item.FollowUp.Id"
+                               class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                                + تقويم الموبايل (.ics)
+                            </a>
+                            <form method="post" asp-page-handler="Complete">
+                                <input type="hidden" name="followUpId" value="@item.FollowUp.Id" />
+                                <button type="submit" class="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800">
+                                    تم التنفيذ ✓
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (completedFollowUps.Count > 0)
+        {
+            <details class="rounded-xl border border-slate-200 bg-white p-4">
+                <summary class="cursor-pointer text-xs font-semibold text-slate-600">المعاينات والمتابعات المكتملة مؤخراً (@completedFollowUps.Count)</summary>
+                <div class="mt-3 divide-y divide-slate-100">
+                    @foreach (var item in completedFollowUps)
+                    {
+                        <div class="py-2 flex items-center justify-between text-xs text-slate-500">
+                            <span>@ArabicLabels.FollowUpTypeLabel(item.FollowUp.Type) — @item.ClientName (@item.FollowUp.Notes)</span>
+                            <span>@item.FollowUp.DoneAt?.ToLocalTime().ToString("yyyy/MM/dd")</span>
+                        </div>
+                    }
+                </div>
+            </details>
+        }
+    }
+    else
+    {
+        <!-- All Clients Tab -->
+        @if (Model.Clients.Count == 0)
+        {
+            <div class="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+                لا يوجد عملاء مسجلون بعد.
+            </div>
+        }
+        else
+        {
+            <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+                @foreach (var c in Model.Clients)
+                {
+                    var digits = new string(c.PhoneNormalized.Where(char.IsDigit).ToArray());
+                    <div class="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <div class="font-bold text-slate-900">@c.FullName</div>
+                                <a href="tel:@c.PhoneNormalized" class="text-xs font-mono text-slate-600 hover:underline" dir="ltr">@c.PhoneNormalized</a>
+                            </div>
+                            <a href="https://wa.me/@digits" target="_blank"
+                               class="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100">
+                                واتساب
+                            </a>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(c.Notes))
+                        {
+                            <p class="text-xs text-slate-600">@c.Notes</p>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    }
 </div>

@@ -1,19 +1,12 @@
-using BrokerVault.Web.Features.Clients.Domain;
-using BrokerVault.Web.Features.Clients.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace BrokerVault.Web.Pages.Clients;
 
-public sealed class FollowUpsModel(ClientsService clientsService) : PageModel
+/// <summary>
+/// Legacy /Clients/FollowUps route cleanly redirects to the merged Clients & Viewings workspace (/Clients).
+/// </summary>
+public sealed class FollowUpsModel : PageModel
 {
-    public IReadOnlyList<FollowUp> FollowUps { get; set; } = [];
-
-    public async Task OnGetAsync(CancellationToken ct) => FollowUps = await clientsService.ListFollowUpsAsync(ct);
-
-    public async Task<IActionResult> OnPostCompleteAsync(Guid followUpId, CancellationToken ct)
-    {
-        await clientsService.CompleteFollowUpAsync(followUpId, "تم التواصل وإغلاق المتابعة", ct);
-        return RedirectToPage();
-    }
+    public IActionResult OnGet() => RedirectToPage("/Clients/Index", new { tab = "viewings" });
 }

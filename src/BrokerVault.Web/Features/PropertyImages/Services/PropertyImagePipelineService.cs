@@ -35,6 +35,7 @@ public sealed class PropertyImagePipelineService(
     IR2StorageService r2Storage,
     IAuditLogger auditLogger,
     IOptions<ImageProcessingOptions> options,
+    IWebHostEnvironment env,
     ILogger<PropertyImagePipelineService> logger)
 {
     private readonly ImageProcessingOptions _opts = options.Value;
@@ -72,7 +73,6 @@ public sealed class PropertyImagePipelineService(
 
         var uploaded = new List<PropertyImage>();
 
-        // Sequential processing controls temporary memory pressure (PDF Section 6 & 14)
         foreach (var file in files)
         {
             if (file.Length <= 0 || file.Length > _opts.MaxFileSizeBytes)
@@ -80,13 +80,11 @@ public sealed class PropertyImagePipelineService(
 
             await using var sourceStream = file.OpenReadStream();
 
-            // Step 3: Verify magic bytes signature (never trust filename extension alone)
             if (!await HasValidImageSignatureAsync(sourceStream, ct))
                 return new ImageBatchResult(false, $"نوع الملف غير مدعوم أو غير صالح: {file.FileName}", uploaded);
 
             sourceStream.Position = 0;
 
-            // Step 2: Inspect header dimensions BEFORE full pixel decode
             ImageInfo info;
             try
             {
@@ -105,7 +103,6 @@ public sealed class PropertyImagePipelineService(
 
             sourceStream.Position = 0;
 
-            // Generate random non-guessing R2 key strictly under public-watermarked/
             var randomKey = $"public-watermarked/{Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant()}.webp";
 
             int outWidth;
@@ -116,13 +113,11 @@ public sealed class PropertyImagePipelineService(
             {
                 using (var image = await Image.LoadAsync<Rgba32>(sourceStream, ct))
                 {
-                    // Step 3: Correct EXIF orientation, then strip ALL EXIF/GPS/IPTC/XMP metadata
                     image.Mutate(ctx => ctx.AutoOrient());
                     image.Metadata.ExifProfile = null;
                     image.Metadata.IptcProfile = null;
                     image.Metadata.XmpProfile = null;
 
-                    // Step 4: Resize largest dimension to 1280px preserving aspect ratio
                     if (image.Width > _opts.MaxDimensionPx || image.Height > _opts.MaxDimensionPx)
                     {
                         image.Mutate(ctx => ctx.Resize(new ResizeOptions
@@ -132,22 +127,18 @@ public sealed class PropertyImagePipelineService(
                         }));
                     }
 
-                    // Step 5: Draw visible broker watermark
                     ApplyWatermark(image, watermarkLabel);
 
                     outWidth = image.Width;
                     outHeight = image.Height;
 
-                    // Step 6: Encode to WebP aiming near TargetWebpBytes (~120KB)
                     await EncodeWebpNearTargetAsync(image, processedBuffer, ct);
                     outBytes = processedBuffer.Length;
                 }
 
-                // Step 7: Upload processed watermarked image to R2
                 await r2Storage.UploadWebpAsync(randomKey, processedBuffer, ct);
             }
 
-            // Step 8: Persist reference in PostgreSQL; clean up R2 object if DB save fails
             try
             {
                 currentMaxOrder++;
@@ -172,6 +163,8 @@ public sealed class PropertyImagePipelineService(
             catch (Exception ex)
             {
                 logger.LogError(ex, "DB save failed after R2 upload; queuing orphan deletion for {Key}", randomKey);
+                // Clear failed tracked PropertyImage so PendingR2Deletion can be persisted cleanly
+                db.ChangeTracker.Clear();
                 db.PendingR2Deletions.Add(new PendingR2Deletion
                 {
                     Id = Guid.NewGuid(),
@@ -200,7 +193,7 @@ public sealed class PropertyImagePipelineService(
         if (image is null)
             return false;
 
-        
+        // Single atomic SaveChangesAsync (retry-safe with EnableRetryOnFailure)
         db.PendingR2Deletions.Add(new PendingR2Deletion
         {
             Id = Guid.NewGuid(),
@@ -210,7 +203,6 @@ public sealed class PropertyImagePipelineService(
         });
         db.PropertyImages.Remove(image);
         await db.SaveChangesAsync(ct);
-        
 
         await auditLogger.LogAsync(brokerId, brokerId.ToString(), "PropertyImageDeleted", "PropertyImage", imageId.ToString(), null, ip, ct);
         return true;
@@ -240,16 +232,42 @@ public sealed class PropertyImagePipelineService(
         _ => $"{(string.IsNullOrWhiteSpace(broker.WatermarkText) ? broker.FullName : broker.WatermarkText)} | {broker.PhoneNormalized}"
     };
 
-    private static void ApplyWatermark(Image<Rgba32> image, string watermarkText)
+    private FontFamily ResolveWatermarkFont()
     {
-        var fontFamily = SystemFonts.Families.FirstOrDefault();
+        // Prefer bundled Arabic-capable .ttf/.otf font in wwwroot/fonts if present
+        var fontsDir = Path.Combine(env.WebRootPath ?? string.Empty, "fonts");
+        if (Directory.Exists(fontsDir))
+        {
+            var fontFile = Directory.EnumerateFiles(fontsDir, "*.ttf")
+                .Concat(Directory.EnumerateFiles(fontsDir, "*.otf"))
+                .FirstOrDefault();
+
+            if (!string.IsNullOrWhiteSpace(fontFile))
+            {
+                var collection = new FontCollection();
+                return collection.Add(fontFile);
+            }
+        }
+
+        // Fall back to common Arabic-capable system fonts, then first available system font
+        foreach (var candidate in new[] { "Segoe UI", "Tahoma", "Arial", "DejaVu Sans", "Noto Sans Arabic" })
+        {
+            if (SystemFonts.TryGet(candidate, out var family))
+                return family;
+        }
+
+        return SystemFonts.Families.FirstOrDefault();
+    }
+
+    private void ApplyWatermark(Image<Rgba32> image, string watermarkText)
+    {
+        var fontFamily = ResolveWatermarkFont();
         if (fontFamily == default)
             return;
 
         var fontSize = Math.Clamp(image.Width / 34f, 16f, 34f);
         var font = fontFamily.CreateFont(fontSize, FontStyle.Bold);
 
-        // Semi-transparent ribbon at bottom-right + subtle central watermark to prevent trivial cropping
         image.Mutate(ctx =>
         {
             var center = new PointF(image.Width * 0.5f, image.Height * 0.5f);
@@ -296,15 +314,12 @@ public sealed class PropertyImagePipelineService(
         var read = await stream.ReadAsync(header, ct);
         if (read < 12) return false;
 
-        // JPEG: FF D8 FF
         if (header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF)
             return true;
 
-        // PNG: 89 50 4E 47 0D 0A 1A 0A
         if (header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47)
             return true;
 
-        // WebP: RIFF....WEBP
         if (header[0] == 'R' && header[1] == 'I' && header[2] == 'F' && header[3] == 'F' &&
             header[8] == 'W' && header[9] == 'E' && header[10] == 'B' && header[11] == 'P')
             return true;

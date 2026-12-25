@@ -46,25 +46,21 @@ public static partial class PhoneNormalizer
 
         var cleaned = NonPhoneCharsRegex().Replace(rawInput.Trim(), string.Empty);
 
-        // Convert 00 prefix to +
         if (cleaned.StartsWith("00", StringComparison.Ordinal))
             cleaned = "+" + cleaned[2..];
 
-        // Egyptian local format: 01XXXXXXXXX -> +201XXXXXXXXX
         if (!cleaned.StartsWith('+') && cleaned.StartsWith("01", StringComparison.Ordinal) && cleaned.Length == 11)
         {
             normalized = "+20" + cleaned[1..];
             return true;
         }
 
-        // Egyptian without leading zero: 1XXXXXXXXX -> +201XXXXXXXXX
         if (!cleaned.StartsWith('+') && cleaned.StartsWith('1') && cleaned.Length == 10)
         {
             normalized = "+20" + cleaned;
             return true;
         }
 
-        // International E.164 (+ followed by 8 to 15 digits)
         if (cleaned.StartsWith('+') && cleaned.Length is >= 9 and <= 16 && cleaned[1..].All(char.IsDigit))
         {
             normalized = cleaned;
@@ -92,7 +88,6 @@ public sealed class OtpAuthService(
         var now = DateTimeOffset.UtcNow;
         var oneHourAgo = now.AddHours(-1);
 
-        // Check resend cooldown
         var latest = await db.OtpChallenges
             .Where(x => x.PhoneNormalized == phone && x.Purpose == OtpPurpose.Login)
             .OrderByDescending(x => x.CreatedAt)
@@ -108,7 +103,6 @@ public sealed class OtpAuthService(
             }
         }
 
-        // Check hourly limits per phone & per IP (generic error avoids enumeration)
         var phoneCount = await db.OtpChallenges.CountAsync(x => x.PhoneNormalized == phone && x.CreatedAt >= oneHourAgo, ct);
         var ipCount = await db.OtpChallenges.CountAsync(x => x.RequestIp == requestIp && x.CreatedAt >= oneHourAgo, ct);
 
@@ -119,7 +113,6 @@ public sealed class OtpAuthService(
             return new OtpRequestResult(false, "تم تجاوز الحد المسموح لطلبات التحقق مؤقتاً. يرجى المحاولة لاحقاً.");
         }
 
-        // Cryptographic 6-digit OTP: [100000, 1_000_000) per PDF section 14!
         var otpCode = RandomNumberGenerator.GetInt32(100_000, 1_000_000).ToString("D6");
         var codeHash = ComputeOtpHash(phone, otpCode, OtpPurpose.Login);
 
@@ -141,13 +134,15 @@ public sealed class OtpAuthService(
         var smsResult = await smsSender.SendOtpAsync(phone, otpCode, ct);
         if (!smsResult.Sent)
         {
+            // Clean up failed challenge so the broker is not blocked by resend cooldown on gateway failure
+            db.OtpChallenges.Remove(challenge);
+            await db.SaveChangesAsync(ct);
             return new OtpRequestResult(false, smsResult.ErrorMessage ?? "تعذر إرسال رمز التحقق حالياً.");
         }
 
         await auditLogger.LogAsync(null, "anonymous", "OtpRequested", "OtpChallenge", challenge.Id.ToString(),
             new { phoneMasked = AuditLogger.MaskPhone(phone) }, requestIp, ct);
 
-        // Generic response that never reveals whether phone is already registered
         return new OtpRequestResult(true, "إذا كان الرقم صالحاً فقد تم إرسال رمز التحقق المكون من 6 أرقام.");
     }
 
@@ -166,12 +161,19 @@ public sealed class OtpAuthService(
             return new OtpVerifyResult(false, "رمز التحقق غير صحيح أو منتهي الصلاحية.");
 
         var now = DateTimeOffset.UtcNow;
-        var strategy = db.Database.CreateExecutionStrategy();
+        var expectedHash = ComputeOtpHash(phone, trimmedCode, OtpPurpose.Login);
+        var isRelational = db.Database.IsRelational();
 
-        var outcome = await strategy.ExecuteAsync(async () =>
+        string? auditAction = null;
+        string? auditEntityId = null;
+        object? auditMeta = null;
+        Broker? verifiedBroker = null;
+
+        var strategy = db.Database.CreateExecutionStrategy();
+        var result = await strategy.ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
-            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await using var tx = isRelational ? await db.Database.BeginTransactionAsync(ct) : null;
 
             var challenge = await db.OtpChallenges
                 .Where(x => x.PhoneNormalized == phone
@@ -183,11 +185,12 @@ public sealed class OtpAuthService(
 
             if (challenge is null || challenge.Attempts >= _opts.MaxOtpVerifyAttempts)
             {
-                await tx.RollbackAsync(ct);
-                return (Status: "MissingOrExpired", ChallengeId: challenge?.Id, Attempts: challenge?.Attempts ?? 0, Broker: (Broker?)null);
+                auditAction = "OtpVerifyFailed";
+                auditEntityId = challenge?.Id.ToString();
+                auditMeta = new { phoneMasked = AuditLogger.MaskPhone(phone), reason = "MissingOrExpiredOrMaxAttempts" };
+                return new OtpVerifyResult(false, "رمز التحقق غير صحيح أو منتهي الصلاحية.");
             }
 
-            var expectedHash = ComputeOtpHash(phone, trimmedCode, OtpPurpose.Login);
             var match = CryptographicOperations.FixedTimeEquals(
                 Encoding.UTF8.GetBytes(challenge.CodeHash),
                 Encoding.UTF8.GetBytes(expectedHash));
@@ -196,26 +199,35 @@ public sealed class OtpAuthService(
             {
                 challenge.Attempts += 1;
                 await db.SaveChangesAsync(ct);
-                await tx.CommitAsync(ct);
-                return (Status: "WrongCode", ChallengeId: (Guid?)challenge.Id, Attempts: challenge.Attempts, Broker: (Broker?)null);
+                if (tx is not null) await tx.CommitAsync(ct);
+
+                auditAction = "OtpVerifyFailed";
+                auditEntityId = challenge.Id.ToString();
+                auditMeta = new { phoneMasked = AuditLogger.MaskPhone(phone), attempts = challenge.Attempts };
+                return new OtpVerifyResult(false, "رمز التحقق غير صحيح أو منتهي الصلاحية.");
             }
 
-            // Atomic single-use update in SQL to guarantee no concurrent replay
-            var affected = await db.OtpChallenges
-                .Where(x => x.Id == challenge.Id && x.ConsumedAt == null && x.Attempts < _opts.MaxOtpVerifyAttempts)
-                .ExecuteUpdateAsync(s => s.SetProperty(c => c.ConsumedAt, now), ct);
-
-            if (affected != 1)
+            if (isRelational)
             {
-                await tx.RollbackAsync(ct);
-                return (Status: "AlreadyUsed", ChallengeId: (Guid?)challenge.Id, Attempts: challenge.Attempts, Broker: (Broker?)null);
+                var affected = await db.OtpChallenges
+                    .Where(x => x.Id == challenge.Id && x.ConsumedAt == null && x.Attempts < _opts.MaxOtpVerifyAttempts)
+                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.ConsumedAt, now), ct);
+
+                if (affected != 1)
+                {
+                    if (tx is not null) await tx.RollbackAsync(ct);
+                    return new OtpVerifyResult(false, "تم استخدام رمز التحقق مسبقاً.");
+                }
+            }
+            else
+            {
+                challenge.ConsumedAt = now;
             }
 
-            // Find or provision broker account
             var broker = await db.Brokers.FirstOrDefaultAsync(x => x.PhoneNormalized == phone, ct);
             if (broker is null)
             {
-                var trialDays = configuration.GetValue("Billing:TrialDays", 14);
+                var trialDays = configuration.GetValue("Billing:TrialDays", 30);
                 var trialLimit = configuration.GetValue("Billing:TrialPropertyLimit", 10);
                 var displayName = string.IsNullOrWhiteSpace(fullNameForRegistration)
                     ? $"وسيط {phone[^4..]}"
@@ -253,42 +265,42 @@ public sealed class OtpAuthService(
             }
 
             await db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
-            return (Status: "Success", ChallengeId: (Guid?)challenge.Id, Attempts: challenge.Attempts, Broker: (Broker?)broker);
+            if (tx is not null) await tx.CommitAsync(ct);
+
+            verifiedBroker = broker;
+            auditAction = "BrokerLoggedIn";
+            auditEntityId = broker.Id.ToString();
+            auditMeta = new { phoneMasked = AuditLogger.MaskPhone(phone) };
+
+            var claims = new List<Claim>
+            {
+                new(ClaimTypes.NameIdentifier, broker.Id.ToString()),
+                new(HttpTenantContext.BrokerIdClaimType, broker.Id.ToString()),
+                new(ClaimTypes.Name, broker.FullName),
+                new(ClaimTypes.MobilePhone, broker.PhoneNormalized)
+            };
+
+            var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+            return new OtpVerifyResult(true, "تم تسجيل الدخول بنجاح.", new ClaimsPrincipal(identity), broker);
         });
 
-        if (outcome.Status == "MissingOrExpired")
+        // Write audit logs cleanly outside the retryable transaction
+        if (auditAction is not null)
         {
-            await auditLogger.LogAsync(null, "anonymous", "OtpVerifyFailed", "OtpChallenge", outcome.ChallengeId?.ToString(),
-                new { phoneMasked = AuditLogger.MaskPhone(phone), reason = "MissingOrExpiredOrMaxAttempts" }, requestIp, ct);
-            return new OtpVerifyResult(false, "رمز التحقق غير صحيح أو منتهي الصلاحية.");
+            await auditLogger.LogAsync(
+                verifiedBroker?.Id,
+                verifiedBroker?.Id.ToString() ?? "anonymous",
+                auditAction,
+                verifiedBroker is not null ? "Broker" : "OtpChallenge",
+                auditEntityId,
+                auditMeta,
+                requestIp,
+                ct);
         }
 
-        if (outcome.Status == "WrongCode")
-        {
-            await auditLogger.LogAsync(null, "anonymous", "OtpVerifyFailed", "OtpChallenge", outcome.ChallengeId?.ToString(),
-                new { phoneMasked = AuditLogger.MaskPhone(phone), attempts = outcome.Attempts }, requestIp, ct);
-            return new OtpVerifyResult(false, "رمز التحقق غير صحيح أو منتهي الصلاحية.");
-        }
-
-        if (outcome.Status == "AlreadyUsed")
-            return new OtpVerifyResult(false, "تم استخدام رمز التحقق مسبقاً.");
-
-        var loggedInBroker = outcome.Broker!;
-        await auditLogger.LogAsync(loggedInBroker.Id, loggedInBroker.Id.ToString(), "BrokerLoggedIn", "Broker", loggedInBroker.Id.ToString(),
-            new { phoneMasked = AuditLogger.MaskPhone(phone) }, requestIp, ct);
-
-        var claims = new List<Claim>
-        {
-            new(ClaimTypes.NameIdentifier, loggedInBroker.Id.ToString()),
-            new(HttpTenantContext.BrokerIdClaimType, loggedInBroker.Id.ToString()),
-            new(ClaimTypes.Name, loggedInBroker.FullName),
-            new(ClaimTypes.MobilePhone, loggedInBroker.PhoneNormalized)
-        };
-
-        var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
-        return new OtpVerifyResult(true, "تم تسجيل الدخول بنجاح.", new ClaimsPrincipal(identity), loggedInBroker);
+        return result;
     }
+
     public string ComputeOtpHash(string phoneNormalized, string otpCode, OtpPurpose purpose)
     {
         var secret = _opts.OtpHmacSecret;

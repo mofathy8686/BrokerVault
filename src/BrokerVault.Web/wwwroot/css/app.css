@@ -1,7 +1,16 @@
-@import "tailwindcss";
+:root {
+  color-scheme: light;
+}
 
-@layer base {
-  body {
-    font-family: 'Tajawal', 'Cairo', system-ui, -apple-system, sans-serif;
-  }
+body {
+  font-family: "Cairo", "Segoe UI", Tahoma, Arial, sans-serif;
+}
+
+.htmx-indicator {
+  display: none;
+}
+
+.htmx-request .htmx-indicator,
+.htmx-request.htmx-indicator {
+  display: inline-flex;
 }

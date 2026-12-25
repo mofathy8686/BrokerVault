@@ -243,6 +243,10 @@ namespace BrokerVault.Web.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<decimal?>("MinAreaSqm")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
                     b.Property<DateTimeOffset?>("NextFollowUpAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -298,12 +302,22 @@ namespace BrokerVault.Web.Infrastructure.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<Guid?>("PropertyId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
+
+                    b.Property<int>("Type")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
 
                     b.HasKey("Id");
 
                     b.HasIndex("ClientRequestId");
+
+                    b.HasIndex("PropertyId");
 
                     b.HasIndex("BrokerId", "Status", "DueAt");
 
@@ -366,6 +380,11 @@ namespace BrokerVault.Web.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("BrokerId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("ContactType")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -388,10 +407,10 @@ namespace BrokerVault.Web.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("BrokerId", "Name");
-
                     b.HasIndex("BrokerId", "PhoneNormalized")
                         .IsUnique();
+
+                    b.HasIndex("BrokerId", "ContactType", "Name");
 
                     b.ToTable("owners", (string)null);
                 });
@@ -424,7 +443,7 @@ namespace BrokerVault.Web.Infrastructure.Persistence.Migrations
                         .HasMaxLength(400)
                         .HasColumnType("character varying(400)");
 
-                    b.Property<int>("FinishingStatus")
+                    b.Property<int?>("FinishingStatus")
                         .HasColumnType("integer");
 
                     b.Property<string>("InternalNotes")
@@ -462,6 +481,8 @@ namespace BrokerVault.Web.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("OwnerId");
+
+                    b.HasIndex("BrokerId", "AreaSqm");
 
                     b.HasIndex("BrokerId", "Price");
 
@@ -691,6 +712,11 @@ namespace BrokerVault.Web.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ClientRequestId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("BrokerVault.Web.Features.Properties.Domain.Property", null)
+                        .WithMany()
+                        .HasForeignKey("PropertyId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("BrokerVault.Web.Features.Owners.Domain.Owner", b =>

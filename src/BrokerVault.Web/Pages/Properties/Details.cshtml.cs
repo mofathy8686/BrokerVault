@@ -70,6 +70,25 @@ public sealed class DetailsModel(
         return Page();
     }
 
+    public async Task<IActionResult> OnPostSetStatusAsync(Guid id, PropertyStatus status, CancellationToken ct)
+    {
+        var res = await propertiesService.SetStatusAsync(id, status, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
+        StatusMessage = res.Message;
+        await LoadAsync(id, ct);
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostDeletePropertyAsync(Guid id, CancellationToken ct)
+    {
+        var res = await propertiesService.DeleteWithMediaAsync(id, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
+        if (res.Success)
+            return RedirectToPage("/Properties/Index");
+
+        StatusMessage = res.Message;
+        await LoadAsync(id, ct);
+        return Page();
+    }
+
     private async Task LoadAsync(Guid id, CancellationToken ct)
     {
         var brokerId = tenantContext.RequireBrokerId();

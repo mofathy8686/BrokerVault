@@ -1,4 +1,3 @@
-using Amazon;
 using Amazon.Runtime;
 using Amazon.S3;
 using Amazon.S3.Model;
@@ -81,7 +80,8 @@ public sealed class CloudflareR2StorageService : IR2StorageService, IDisposable
         try
         {
             var response = await _s3Client.GetObjectAsync(_opts.BucketName, objectKey, ct);
-            return response.ResponseStream;
+            // Wrap ResponseStream so disposing the returned stream also disposes GetObjectResponse and its HTTP socket
+            return new DisposingStreamWrapper(response.ResponseStream, response);
         }
         catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
@@ -102,9 +102,41 @@ public sealed class CloudflareR2StorageService : IR2StorageService, IDisposable
         if (!string.IsNullOrWhiteSpace(_opts.PublicBaseUrl))
             return $"{_opts.PublicBaseUrl.TrimEnd('/')}/{objectKey}";
 
-        // Proxy endpoint serves ONLY validated public-watermarked keys without exposing R2 keys
         return $"/media/{objectKey}";
     }
 
     public void Dispose() => _s3Client?.Dispose();
+
+    private sealed class DisposingStreamWrapper(Stream inner, IDisposable owner) : Stream
+    {
+        public override bool CanRead => inner.CanRead;
+        public override bool CanSeek => inner.CanSeek;
+        public override bool CanWrite => inner.CanWrite;
+        public override long Length => inner.Length;
+        public override long Position { get => inner.Position; set => inner.Position = value; }
+        public override void Flush() => inner.Flush();
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => inner.ReadAsync(buffer, cancellationToken);
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => inner.ReadAsync(buffer, offset, count, cancellationToken);
+        public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+        public override void SetLength(long value) => inner.SetLength(value);
+        public override void Write(byte[] buffer, int offset, int count) => inner.Write(buffer, offset, count);
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                inner.Dispose();
+                owner.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        public override async ValueTask DisposeAsync()
+        {
+            await inner.DisposeAsync();
+            owner.Dispose();
+            await base.DisposeAsync();
+        }
+    }
 }

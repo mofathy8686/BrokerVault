@@ -1,4 +1,4 @@
-@page "/Properties/Details/{id:guid}"
+@page "{id:guid}"
 @model BrokerVault.Web.Pages.Properties.DetailsModel
 @{
     ViewData["Title"] = Model.Property?.Title ?? "تفاصيل العقار";
@@ -6,82 +6,228 @@
 
 @if (Model.Property is null)
 {
-    <div class="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-900">العقار غير موجود أو لا تملك صلاحية الوصول إليه.</div>
+    <div class="rounded-xl border border-rose-200 bg-rose-50 p-6 text-center text-sm text-rose-800">
+        العقار غير موجود أو لا تملك صلاحية عرضه.
+    </div>
 }
 else
 {
-    <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div>
-            <h1 class="text-2xl font-bold text-slate-900">@Model.Property.Title</h1>
-            <p class="mt-1 text-sm text-slate-600">@Model.Property.Area · @Model.Property.AreaSqm م²</p>
-        </div>
-        <form method="post" asp-page-handler="CreateShare">
-            <button type="submit" class="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">
-                إنشاء رابط مشاركة واتساب
-            </button>
-        </form>
-    </div>
+    var p = Model.Property;
+    var origin = $"{Request.Scheme}://{Request.Host}";
 
-    @if (!string.IsNullOrWhiteSpace(Model.StatusMessage))
-    {
-        <div class="mb-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">@Model.StatusMessage</div>
-    }
+    <div class="space-y-6">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h1 class="text-xl font-bold text-slate-900">@p.Title</h1>
+                    <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+                        @ArabicLabels.PropertyTypeLabel(p.PropertyType)
+                    </span>
+                    <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
+                        @ArabicLabels.PropertyStatusLabel(p.Status)
+                    </span>
+                </div>
+                <p class="mt-1 text-sm text-slate-500">
+                    @p.Area • @p.AreaSqm.ToString("0.##") م²
+                    @if (p.FinishingStatus.HasValue)
+                    {
+                        <span> • @ArabicLabels.FinishingLabel(p.FinishingStatus)</span>
+                    }
+                    • @ArabicLabels.DeliveryLabel(p.DeliveryStatus)
+                </p>
+            </div>
 
-    <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <section class="rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-2">
-            <h2 class="text-base font-bold text-slate-900">الصور المعالجة بالعلامة المائية</h2>
-            <p class="mt-1 text-xs text-slate-500">يتم فحص الصور، حذف EXIF/GPS، التصغير إلى 1280px، وضع العلامة المائية، والتحويل إلى WebP.</p>
-
-            <form method="post" enctype="multipart/form-data" asp-page-handler="UploadImages" class="mt-4 flex flex-wrap items-center gap-3">
-                <input type="file" name="Files" multiple accept="image/jpeg,image/png,image/webp" class="text-sm text-slate-600" />
-                <button type="submit" class="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800">
-                    رفع ومعالجة الصور (حتى 8)
-                </button>
-            </form>
-
-            <div class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                @foreach (var img in Model.Images)
+            <div class="flex flex-wrap items-center gap-2">
+                <a asp-page="/Properties/Edit" asp-route-id="@p.Id"
+                   class="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50">
+                    تعديل البيانات
+                </a>
+                @if (p.Status != PropertyStatus.Sold)
                 {
-                    <div class="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-                        <img src="@Model.GetImageUrl(img.R2ObjectKey)" alt="صورة العقار" class="h-36 w-full object-cover" />
-                        <div class="flex items-center justify-between px-2.5 py-2 text-xs text-slate-600">
-                            <span class="font-mono">@(img.ByteSize / 1024) KB</span>
-                            <form method="post" asp-page-handler="DeleteImage" asp-route-imageId="@img.Id">
-                                <button type="submit" class="font-medium text-rose-700 hover:underline">حذف</button>
-                            </form>
+                    <form method="post" asp-page-handler="SetStatus" asp-route-id="@p.Id">
+                        <input type="hidden" name="status" value="@PropertyStatus.Sold" />
+                        <button type="submit" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100">
+                            تم البيع
+                        </button>
+                    </form>
+                }
+                @if (p.Status == PropertyStatus.Active)
+                {
+                    <form method="post" asp-page-handler="SetStatus" asp-route-id="@p.Id">
+                        <input type="hidden" name="status" value="@PropertyStatus.Archived" />
+                        <button type="submit" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                            أرشفة
+                        </button>
+                    </form>
+                }
+                else
+                {
+                    <form method="post" asp-page-handler="SetStatus" asp-route-id="@p.Id">
+                        <input type="hidden" name="status" value="@PropertyStatus.Active" />
+                        <button type="submit" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                            إعادة تنشيط
+                        </button>
+                    </form>
+                }
+                <form method="post" asp-page-handler="DeleteProperty" asp-route-id="@p.Id"
+                      onsubmit="return confirm('هل أنت متأكد من حذف هذا العقار وجميع صوره نهائياً؟');">
+                    <button type="submit" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100">
+                        حذف العقار
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.StatusMessage))
+        {
+            <div class="rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-800">@Model.StatusMessage</div>
+        }
+
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <!-- Main details + Images -->
+            <div class="lg:col-span-2 space-y-5">
+                <section class="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-sm font-bold text-slate-900">التفاصيل العامة</h2>
+                        <div class="text-lg font-bold text-slate-900">
+                            @(p.Price.HasValue ? $"{p.Price.Value:N0} ج.م" : "السعر عند التواصل")
                         </div>
                     </div>
-                }
-            </div>
-        </section>
+                    <p class="text-xs text-slate-500">
+                        @(p.ShowPriceInShare ? "السعر ظاهر في رابط المشاركة العام" : "السعر مخفي في رابط المشاركة العام")
+                    </p>
+                    @if (!string.IsNullOrWhiteSpace(p.PublicDescription))
+                    {
+                        <p class="text-sm text-slate-700 whitespace-pre-line leading-relaxed">@p.PublicDescription</p>
+                    }
+                </section>
 
-        <aside class="space-y-4">
-            <div class="rounded-2xl border border-slate-200 bg-white p-5">
-                <h2 class="text-sm font-bold text-slate-900">البيانات الخاصة (لا تظهر للعميل)</h2>
-                <p class="mt-2 text-xs text-slate-600">المالك: <span class="font-semibold text-slate-900">@Model.Owner?.Name</span></p>
-                <p class="mt-1 text-xs text-slate-600">هاتف المالك: <span dir="ltr" class="font-mono">@Model.Owner?.PhoneNormalized</span></p>
-                <p class="mt-1 text-xs text-slate-600">العنوان الداخلي: @(Model.Property.ExactAddress ?? "-")</p>
-                <p class="mt-1 text-xs text-slate-600">ملاحظات: @(Model.Property.InternalNotes ?? "-")</p>
-            </div>
+                <!-- Private Vault Box -->
+                <section class="rounded-xl border border-amber-200 bg-amber-50/60 p-5 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-sm font-bold text-amber-950">بيانات الخزنة السرية (غير متاحة للعميل)</h2>
+                        <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-900">سري</span>
+                    </div>
+                    @if (Model.Owner is not null)
+                    {
+                        <div class="text-sm text-slate-800">
+                            <span class="font-semibold">@ArabicLabels.ContactSourceLabel(Model.Owner.ContactType):</span>
+                            @Model.Owner.Name —
+                            <a href="tel:@Model.Owner.PhoneNormalized" class="font-mono underline" dir="ltr">@Model.Owner.PhoneNormalized</a>
+                        </div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(p.ExactAddress))
+                    {
+                        <div class="text-sm text-slate-800">
+                            <span class="font-semibold">العنوان الدقيق:</span> @p.ExactAddress
+                        </div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(p.InternalNotes))
+                    {
+                        <div class="text-sm text-slate-800 whitespace-pre-line">
+                            <span class="font-semibold">ملاحظات داخلية:</span> @p.InternalNotes
+                        </div>
+                    }
+                </section>
 
-            <div class="rounded-2xl border border-slate-200 bg-white p-5">
-                <h2 class="text-sm font-bold text-slate-900">روابط المشاركة النشطة</h2>
-                @foreach (var link in Model.ShareLinks)
-                {
-                    <div class="mt-3 border-t border-slate-100 pt-3 text-xs">
-                        <a href="/p/@link.PublicSlug" target="_blank" class="font-mono text-sky-900 hover:underline">/p/@link.PublicSlug</a>
-                        <div class="mt-1 flex items-center justify-between text-slate-500">
-                            <span>@(link.IsRevoked ? "مُبطل" : $"مشاهدات: {link.ViewCount}")</span>
-                            @if (!link.IsRevoked)
+                <!-- Images -->
+                <section class="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+                    <h2 class="text-sm font-bold text-slate-900">صور العقار المحمية بالعلامة المائية (@Model.Images.Count)</h2>
+
+                    <form method="post" asp-page-handler="UploadImages" asp-route-id="@p.Id" enctype="multipart/form-data"
+                          class="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-slate-300 bg-slate-50 p-3">
+                        <input type="file" name="files" multiple accept="image/jpeg,image/png,image/webp" class="text-xs text-slate-700" />
+                        <button type="submit" class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800">
+                            معالجة ورفع الصور
+                        </button>
+                    </form>
+
+                    @if (Model.Images.Count > 0)
+                    {
+                        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                            @foreach (var img in Model.Images)
                             {
-                                <form method="post" asp-page-handler="RevokeShare" asp-route-shareLinkId="@link.Id">
-                                    <button type="submit" class="text-rose-700 hover:underline">إبطال الرابط</button>
-                                </form>
+                                <div class="relative overflow-hidden rounded-lg border border-slate-200">
+                                    <img src="@Model.GetImageUrl(img.R2ObjectKey)" alt="@p.Title" class="h-36 w-full object-cover" loading="lazy" />
+                                    <form method="post" asp-page-handler="DeleteImage" asp-route-id="@p.Id" class="absolute top-2 left-2">
+                                        <input type="hidden" name="imageId" value="@img.Id" />
+                                        <button type="submit" class="rounded bg-rose-700/90 px-2 py-0.5 text-xs text-white hover:bg-rose-800">حذف</button>
+                                    </form>
+                                </div>
                             }
                         </div>
-                    </div>
-                }
+                    }
+                </section>
             </div>
-        </aside>
+
+            <!-- Safe Share Panel -->
+            <aside class="space-y-4">
+                <section class="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+                    <div>
+                        <h2 class="text-sm font-bold text-slate-900">المشاركة الآمنة مع العملاء</h2>
+                        <p class="text-xs text-slate-500 mt-0.5">يعرض الصور بالعلامة المائية وتفاصيلك كوسيط فقط دون كشف المالك أو العنوان الدقيق.</p>
+                    </div>
+
+                    <form method="post" asp-page-handler="CreateShare" asp-route-id="@p.Id">
+                        <button type="submit" class="w-full rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">
+                            إنشاء / عرض رابط المشاركة الآمن
+                        </button>
+                    </form>
+
+                    @if (Model.ShareLinks.Count > 0)
+                    {
+                        <div class="space-y-3 pt-2 border-t border-slate-100">
+                            @foreach (var link in Model.ShareLinks)
+                            {
+                                var fullUrl = $"{origin}/p/{link.PublicSlug}";
+                                <div class="rounded-lg border border-slate-200 p-3 text-xs space-y-2">
+                                    <div class="flex items-center justify-between">
+                                        <span class="font-semibold @(link.IsRevoked ? "text-rose-700" : "text-emerald-700")">
+                                            @(link.IsRevoked ? "مبطل" : "نشط")
+                                        </span>
+                                        <span class="text-slate-500">المشاهدات: @link.ViewCount</span>
+                                    </div>
+                                    @if (!link.IsRevoked)
+                                    {
+                                        <input type="text" readonly value="@fullUrl" dir="ltr"
+                                               class="w-full rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-mono text-slate-700" />
+                                        <div class="flex items-center gap-2">
+                                            <button type="button" onclick="copyShareUrl(this, '@fullUrl')"
+                                                    class="flex-1 rounded-md bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800">
+                                                نسخ رابط المشاركة
+                                            </button>
+                                            <a href="@fullUrl" target="_blank"
+                                               class="rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                                                معاينة
+                                            </a>
+                                        </div>
+                                        <form method="post" asp-page-handler="RevokeShare" asp-route-id="@p.Id">
+                                            <input type="hidden" name="shareLinkId" value="@link.Id" />
+                                            <button type="submit" class="text-rose-700 hover:underline">إبطال هذا الرابط</button>
+                                        </form>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                </section>
+            </aside>
+        </div>
     </div>
+}
+
+@section Scripts {
+<script>
+function copyShareUrl(btn, url) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => {
+            const orig = btn.textContent;
+            btn.textContent = 'تم النسخ ✓';
+            setTimeout(() => { btn.textContent = orig; }, 1800);
+        });
+    } else {
+        window.prompt('انسخ الرابط:', url);
+    }
+}
+</script>
 }

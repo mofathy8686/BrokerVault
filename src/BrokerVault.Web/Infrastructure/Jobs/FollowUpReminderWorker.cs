@@ -14,16 +14,13 @@ public sealed class InAppNotificationDispatcher : INotificationDispatcher
 {
     public Task DispatchInAppAsync(ReminderNotification notification, CancellationToken ct = default)
     {
-        // Persistence in ReminderNotifications drives the in-app reminder center;
-        // future SMS/WhatsApp adapters can hook here when configured.
         return Task.CompletedTask;
     }
 }
 
 /// <summary>
 /// Scheduled daily reminder worker running on Egypt Timezone (Africa/Cairo).
-/// Retrieves ONLY due ClientRequests/FollowUps (never all properties),
-/// and uses unique IdempotencyKey so re-runs never emit duplicate alerts.
+/// Uses batch idempotency-key lookup (no N+1 queries) so re-runs never emit duplicate alerts.
 /// </summary>
 public sealed class FollowUpReminderWorker(
     IServiceScopeFactory scopeFactory,
@@ -67,8 +64,6 @@ public sealed class FollowUpReminderWorker(
 
         try
         {
-            // IgnoreQueryFilters is intentional ONLY inside the system background worker,
-            // and every generated ReminderNotification preserves the record's exact BrokerId.
             var dueFollowUps = await (
                 from f in db.FollowUps.IgnoreQueryFilters()
                 join r in db.ClientRequests.IgnoreQueryFilters() on f.ClientRequestId equals r.Id
@@ -86,33 +81,47 @@ public sealed class FollowUpReminderWorker(
 
             var createdCount = 0;
 
-            foreach (var item in dueFollowUps)
+            if (dueFollowUps.Count > 0)
             {
-                var idempotencyKey = $"req:{item.Request.Id}:fu:{item.FollowUp.Id}:day:{cairoTodayKey}";
-                var alreadyNotified = await db.ReminderNotifications
+                // Single batch query to fetch all already-notified keys instead of N+1 AnyAsync calls
+                var candidateKeys = dueFollowUps
+                    .Select(item => $"req:{item.Request.Id}:fu:{item.FollowUp.Id}:day:{cairoTodayKey}")
+                    .Distinct()
+                    .ToList();
+
+                var existingKeys = await db.ReminderNotifications
                     .IgnoreQueryFilters()
-                    .AnyAsync(x => x.IdempotencyKey == idempotencyKey, ct);
+                    .Where(x => candidateKeys.Contains(x.IdempotencyKey))
+                    .Select(x => x.IdempotencyKey)
+                    .ToHashSetAsync(ct);
 
-                if (alreadyNotified)
-                    continue;
-
-                var notification = new ReminderNotification
+                foreach (var item in dueFollowUps)
                 {
-                    Id = Guid.NewGuid(),
-                    BrokerId = item.Request.BrokerId,
-                    ClientRequestId = item.Request.Id,
-                    FollowUpId = item.FollowUp.Id,
-                    IdempotencyKey = idempotencyKey,
-                    Title = $"متابعة مستحقة: {item.ClientName}",
-                    Message = $"طلب العميل: {item.Request.Requirements}",
-                    IsRead = false,
-                    ScheduledForEgyptDate = cairoNow,
-                    CreatedAt = utcNow
-                };
+                    var idempotencyKey = $"req:{item.Request.Id}:fu:{item.FollowUp.Id}:day:{cairoTodayKey}";
+                    if (!existingKeys.Add(idempotencyKey))
+                        continue;
 
-                db.ReminderNotifications.Add(notification);
-                await dispatcher.DispatchInAppAsync(notification, ct);
-                createdCount++;
+                    var kind = item.FollowUp.Type == FollowUpType.Viewing ? "معاينة مستحقة" : "متابعة مستحقة";
+                    var notification = new ReminderNotification
+                    {
+                        Id = Guid.NewGuid(),
+                        BrokerId = item.Request.BrokerId,
+                        ClientRequestId = item.Request.Id,
+                        FollowUpId = item.FollowUp.Id,
+                        IdempotencyKey = idempotencyKey,
+                        Title = $"{kind}: {item.ClientName}",
+                        Message = string.IsNullOrWhiteSpace(item.FollowUp.Notes)
+                            ? $"طلب العميل: {item.Request.Requirements}"
+                            : item.FollowUp.Notes,
+                        IsRead = false,
+                        ScheduledForEgyptDate = cairoNow,
+                        CreatedAt = utcNow
+                    };
+
+                    db.ReminderNotifications.Add(notification);
+                    await dispatcher.DispatchInAppAsync(notification, ct);
+                    createdCount++;
+                }
             }
 
             jobLog.FinishedAt = DateTimeOffset.UtcNow;

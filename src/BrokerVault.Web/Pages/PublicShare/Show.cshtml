@@ -8,96 +8,106 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@(Model.Property?.Title ?? "العقار غير متاح") - خزنة الوسيط العقاري</title>
     @if (Model.Property is not null)
     {
-        <title>@Model.Property.Title - @Model.Property.Area</title>
-        <meta name="description" content="@(Model.Property.PublicDescription ?? $"{Model.Property.Title} بمساحة {Model.Property.AreaSqm} م² في {Model.Property.Area}")" />
-        <meta property="og:title" content="@Model.Property.Title - @Model.Property.Area" />
-        <meta property="og:description" content="المساحة: @Model.Property.AreaSqm م² @(Model.Property.Price.HasValue ? $"· السعر: {Model.Property.Price:N0} ج.م" : "")" />
-        <meta property="og:type" content="website" />
+        <meta property="og:title" content="@Model.Property.Title" />
+        <meta property="og:description" content="@ArabicLabels.PropertyTypeLabel(Model.Property.PropertyType) في @Model.Property.Area - المساحة @Model.Property.AreaSqm.ToString("0.##") م²" />
         <meta property="og:url" content="@Model.CanonicalUrl" />
-        @if (Model.AbsoluteCoverImageUrl is not null)
+        <meta property="og:type" content="website" />
+        @if (!string.IsNullOrWhiteSpace(Model.AbsoluteCoverImageUrl))
         {
             <meta property="og:image" content="@Model.AbsoluteCoverImageUrl" />
         }
     }
-    else
-    {
-        <title>الرابط غير متاح - خزنة الوسيط</title>
-    }
-    <link rel="stylesheet" href="/css/app.css" />
     <script src="https://cdn.jsdelivr.net/npm/@@tailwindcss/browser@@4"></script>
+    <link rel="stylesheet" href="/css/app.css" />
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900 antialiased">
-    <main class="mx-auto max-w-3xl px-4 py-8">
+    <main class="mx-auto max-w-3xl p-4 sm:p-6 space-y-6">
         @if (Model.Property is null)
         {
-            <div class="rounded-2xl border border-slate-200 bg-white p-8 text-center">
-                <h1 class="text-xl font-bold text-slate-900">رابط العرض غير متاح</h1>
-                <p class="mt-2 text-sm text-slate-600">قد يكون هذا الرابط منتهي الصلاحية أو تم إبطاله من قبل الوسيط.</p>
+            <div class="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xs space-y-2">
+                <h1 class="text-lg font-bold text-slate-900">هذا الرابط غير متاح أو انتهت صلاحيته</h1>
+                <p class="text-sm text-slate-500">تواصل مع الوسيط العقاري للحصول على رابط محدث للعقار.</p>
             </div>
         }
         else
         {
-            <article class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-                @if (Model.Property.WatermarkedImageUrls.Count > 0)
+            var p = Model.Property;
+
+            <article class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+                @if (p.WatermarkedImageUrls.Count > 0)
                 {
-                    <div class="grid grid-cols-1 gap-2 bg-slate-100 sm:grid-cols-2">
-                        @foreach (var imgUrl in Model.Property.WatermarkedImageUrls)
+                    <div class="grid grid-cols-1 gap-2 bg-slate-100 p-2 sm:grid-cols-2">
+                        @foreach (var imgUrl in p.WatermarkedImageUrls)
                         {
-                            <img src="@imgUrl" alt="@Model.Property.Title" class="h-64 w-full object-cover" loading="lazy" />
+                            <img src="@imgUrl" alt="@p.Title" class="h-64 w-full rounded-xl object-cover" loading="lazy" />
                         }
                     </div>
                 }
 
-                <div class="p-6">
-                    <div class="flex flex-wrap items-start justify-between gap-4">
-                        <div>
-                            <p class="text-xs font-medium text-sky-900">@Model.Property.Area</p>
-                            <h1 class="mt-1 text-2xl font-bold text-slate-900">@Model.Property.Title</h1>
+                <div class="p-6 space-y-5">
+                    <div class="space-y-2">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
+                                @ArabicLabels.PropertyTypeLabel(p.PropertyType)
+                            </span>
+                            <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
+                                @p.Area
+                            </span>
                         </div>
-                        @if (Model.Property.Price.HasValue)
+                        <h1 class="text-2xl font-bold text-slate-900">@p.Title</h1>
+                        @if (p.Price.HasValue)
                         {
-                            <p class="font-mono text-2xl font-bold tabular-nums text-slate-900">@($"{Model.Property.Price:N0} ج.م")</p>
+                            <div class="text-xl font-extrabold text-emerald-700">@p.Price.Value.ToString("N0") ج.م</div>
+                        }
+                        else
+                        {
+                            <div class="text-sm font-semibold text-slate-500">السعر عند التواصل</div>
                         }
                     </div>
 
-                    <dl class="mt-6 grid grid-cols-2 gap-4 border-y border-slate-100 py-4 text-sm sm:grid-cols-3">
+                    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 border-y border-slate-100 py-4 text-sm">
                         <div>
-                            <dt class="text-xs text-slate-500">المساحة</dt>
-                            <dd class="mt-1 font-mono font-semibold tabular-nums">@Model.Property.AreaSqm م²</dd>
+                            <div class="text-xs text-slate-500">المساحة</div>
+                            <div class="font-bold text-slate-900">@p.AreaSqm.ToString("0.##") م²</div>
                         </div>
+                        @if (p.FinishingStatus.HasValue)
+                        {
+                            <div>
+                                <div class="text-xs text-slate-500">التشطيب</div>
+                                <div class="font-bold text-slate-900">@ArabicLabels.FinishingLabel(p.FinishingStatus)</div>
+                            </div>
+                        }
                         <div>
-                            <dt class="text-xs text-slate-500">التشطيب</dt>
-                            <dd class="mt-1 font-semibold">@Model.Property.FinishingStatus</dd>
+                            <div class="text-xs text-slate-500">الاستلام</div>
+                            <div class="font-bold text-slate-900">@ArabicLabels.DeliveryLabel(p.DeliveryStatus)</div>
                         </div>
-                        <div>
-                            <dt class="text-xs text-slate-500">التسليم</dt>
-                            <dd class="mt-1 font-semibold">@Model.Property.DeliveryStatus</dd>
-                        </div>
-                    </dl>
+                    </div>
 
-                    @if (!string.IsNullOrWhiteSpace(Model.Property.PublicDescription))
+                    @if (!string.IsNullOrWhiteSpace(p.PublicDescription))
                     {
-                        <div class="mt-5">
-                            <h2 class="text-sm font-bold text-slate-900">تفاصيل العقار</h2>
-                            <p class="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate-700">@Model.Property.PublicDescription</p>
+                        <div class="space-y-1">
+                            <h2 class="text-sm font-bold text-slate-900">التفاصيل</h2>
+                            <p class="text-sm text-slate-700 whitespace-pre-line leading-relaxed">@p.PublicDescription</p>
                         </div>
                     }
 
-                    <div class="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5">
+                    <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-4">
                         <div>
-                            <p class="text-xs text-slate-500">للاستفسار والمعاينة</p>
-                            <p class="text-sm font-bold text-slate-900">@Model.Property.BrokerDisplayName · <span dir="ltr">@Model.Property.BrokerPhoneForContact</span></p>
+                            <div class="text-xs text-slate-500">للمعاينة والتواصل المباشر مع الوسيط</div>
+                            <div class="text-base font-bold text-slate-900">@p.BrokerDisplayName</div>
+                            <div class="text-xs font-mono text-slate-600" dir="ltr">@p.BrokerPhoneForContact</div>
                         </div>
-                        <div class="flex items-center gap-2">
-                            <button type="button" id="native-share-btn"
-                                    class="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50">
-                                مشاركة
-                            </button>
-                            <a href="@Model.WhatsAppFallbackUrl" target="_blank" rel="noopener noreferrer"
-                               class="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">
-                                إرسال عبر واتساب
+                        <div class="flex flex-wrap gap-2">
+                            <a href="@Model.WhatsAppDirectUrl" target="_blank"
+                               class="rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">
+                                تواصل عبر واتساب
+                            </a>
+                            <a href="tel:@p.BrokerPhoneForContact"
+                               class="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50">
+                                اتصال هاتفي
                             </a>
                         </div>
                     </div>
@@ -105,21 +115,5 @@
             </article>
         }
     </main>
-    @if (Model.Property is not null)
-    {
-        <script>
-            document.getElementById('native-share-btn')?.addEventListener('click', async () => {
-                const shareData = {
-                    title: @Json.Serialize(Model.Property.Title),
-                    text: @Json.Serialize($"{Model.Property.Title} - {Model.Property.Area}"),
-                    url: window.location.href
-                };
-                if (navigator.share) {
-                    try { await navigator.share(shareData); return; } catch {}
-                }
-                window.open(@Json.Serialize(Model.WhatsAppFallbackUrl), '_blank', 'noopener,noreferrer');
-            });
-        </script>
-    }
 </body>
 </html>

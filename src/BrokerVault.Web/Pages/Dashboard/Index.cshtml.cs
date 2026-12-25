@@ -5,6 +5,7 @@ using BrokerVault.Web.Features.Properties.Domain;
 using BrokerVault.Web.Features.Properties.Services;
 using BrokerVault.Web.Infrastructure.Persistence;
 using BrokerVault.Web.Infrastructure.Tenancy;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
@@ -37,7 +38,13 @@ public sealed class IndexModel(
         PendingFollowUpsCount = await db.FollowUps.CountAsync(x => x.BrokerId == brokerId && x.Status == FollowUpStatus.Pending, ct);
 
         Quota = await billingService.EvaluatePropertyQuotaAsync(ct);
-        RecentProperties = (await propertiesService.SearchAsync(new PropertyFilter(Status: null, SortBy: "newest"), ct)).Take(5).ToList();
+        RecentProperties = await propertiesService.GetRecentAsync(5, ct);
         UnreadReminders = await clientsService.ListUnreadRemindersAsync(ct);
+    }
+
+    public async Task<IActionResult> OnPostMarkReminderReadAsync(Guid reminderId, CancellationToken ct)
+    {
+        await clientsService.MarkReminderReadAsync(reminderId, ct);
+        return RedirectToPage();
     }
 }

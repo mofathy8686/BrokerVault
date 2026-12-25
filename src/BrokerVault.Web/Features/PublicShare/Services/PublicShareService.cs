@@ -19,7 +19,7 @@ public sealed record PublicPropertyView(
     PropertyType PropertyType,
     decimal AreaSqm,
     decimal? Price,
-    FinishingStatus FinishingStatus,
+    FinishingStatus? FinishingStatus,
     DeliveryStatus DeliveryStatus,
     string? PublicDescription,
     IReadOnlyList<string> WatermarkedImageUrls,
@@ -47,8 +47,22 @@ public sealed class PublicShareService(
         if (property is null)
             return new ShareOpResult(false, "العقار غير موجود أو لا تملك صلاحية مشاركته.");
 
+        var now = DateTimeOffset.UtcNow;
+
+        // Reuse an existing active, non-expired share link instead of spawning duplicates on repeated clicks
+        var existing = await db.ShareLinks
+            .Where(x => x.BrokerId == brokerId
+                        && x.PropertyId == property.Id
+                        && !x.IsRevoked
+                        && (x.ExpiresAt == null || x.ExpiresAt > now))
+            .OrderByDescending(x => x.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+
+        if (existing is not null)
+            return new ShareOpResult(true, "يوجد رابط مشاركة نشط بالفعل لهذا العقار.", existing);
+
         var slug = GenerateCryptoSlug();
-        DateTimeOffset? expiresAt = expiresInDays is > 0 ? DateTimeOffset.UtcNow.AddDays(expiresInDays.Value) : null;
+        DateTimeOffset? expiresAt = expiresInDays is > 0 ? now.AddDays(expiresInDays.Value) : null;
 
         var link = new ShareLink
         {
@@ -58,7 +72,7 @@ public sealed class PublicShareService(
             PublicSlug = slug,
             IsRevoked = false,
             ExpiresAt = expiresAt,
-            CreatedAt = DateTimeOffset.UtcNow
+            CreatedAt = now
         };
 
         db.ShareLinks.Add(link);
@@ -139,8 +153,19 @@ public sealed class PublicShareService(
             .Select(i => i.R2ObjectKey)
             .ToListAsync(ct);
 
-        link.ViewCount += 1;
-        await db.SaveChangesAsync(ct);
+        // Atomic SQL increment on PostgreSQL; safe fallback for EF InMemory unit tests
+        if (db.Database.IsRelational())
+        {
+            await db.ShareLinks
+                .IgnoreQueryFilters()
+                .Where(x => x.Id == link.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(l => l.ViewCount, l => l.ViewCount + 1), ct);
+        }
+        else
+        {
+            link.ViewCount += 1;
+            await db.SaveChangesAsync(ct);
+        }
 
         var urls = imageKeys.Select(r2Storage.GetPublicUrl).ToList();
 

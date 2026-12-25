@@ -3,10 +3,12 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 
 namespace BrokerVault.Web.Pages.Auth;
 
+[EnableRateLimiting("otp")]
 public sealed class LoginModel(OtpAuthService otpAuthService, IOptions<AuthOptions> authOptions) : PageModel
 {
     [BindProperty] public string Phone { get; set; } = string.Empty;

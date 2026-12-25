@@ -29,6 +29,7 @@ public sealed class ClientRequest : IBrokerOwnedEntity
     public Guid ClientId { get; set; }
     public string Requirements { get; set; } = string.Empty;
     public decimal? Budget { get; set; }
+    public decimal? MinAreaSqm { get; set; }
     public PropertyType? PreferredType { get; set; }
     public string? PreferredLocation { get; set; }
     public ClientRequestStatus Status { get; set; } = ClientRequestStatus.Open;
@@ -44,11 +45,19 @@ public enum FollowUpStatus
     Cancelled = 3
 }
 
+public enum FollowUpType
+{
+    Viewing = 1,
+    Call = 2
+}
+
 public sealed class FollowUp : IBrokerOwnedEntity
 {
     public Guid Id { get; set; }
     public Guid BrokerId { get; set; }
     public Guid ClientRequestId { get; set; }
+    public Guid? PropertyId { get; set; }
+    public FollowUpType Type { get; set; } = FollowUpType.Viewing;
     public DateTimeOffset DueAt { get; set; }
     public DateTimeOffset? DoneAt { get; set; }
     public string? Notes { get; set; }

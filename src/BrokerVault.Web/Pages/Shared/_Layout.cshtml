@@ -7,8 +7,8 @@
     <meta name="theme-color" content="#0f2942" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <link rel="stylesheet" href="/css/app.css" />
     <script src="https://cdn.jsdelivr.net/npm/@@tailwindcss/browser@@4"></script>
+    <link rel="stylesheet" href="/css/app.css" />
     <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900 antialiased">
@@ -21,10 +21,9 @@
                 <a asp-page="/Dashboard/Index" class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">لوحة التحكم</a>
                 <a asp-page="/Properties/Index" class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">عقاراتي</a>
                 <a asp-page="/Properties/Create" class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">إضافة عقار</a>
-                <a asp-page="/Owners/Index" class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">الملاك</a>
-                <a asp-page="/Clients/Index" class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">العملاء</a>
+                <a asp-page="/Owners/Index" class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">الملاك والوسطاء</a>
+                <a asp-page="/Clients/Index" class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">العملاء والمعاينات</a>
                 <a asp-page="/Clients/Requests" class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">طلبات العملاء</a>
-                <a asp-page="/Clients/FollowUps" class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">المتابعات والتذكيرات</a>
                 <a asp-page="/Billing/Index" class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">الاشتراك والاستخدام</a>
                 <a asp-page="/Settings/Index" class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">الإعدادات</a>
                 <form method="post" asp-page="/Auth/Logout" class="mt-2 lg:pt-2 lg:border-t lg:border-slate-100">
